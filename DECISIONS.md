@@ -15,6 +15,12 @@ skipped, how grounding and reconciliation work, and honest limits.
   dates, filler filtering, room-amount collisions, wrong-thread matching,
   cache hit vs. cache isolation across hotels/event payloads); 17 tests pass
   locally.
+- Commit 3: deterministic reconciliation/generator (`src/generate.ts`) with
+  thread state transitions, action-first ordering, source grounding map,
+  warnings, and cutoff enforcement. Tests cover mornings 28–30, cutoff
+  exclusion, reopen detection, resolved_earlier, ambiguity/injection/incomplete
+  warnings, empty feed, no-data morning, non-verbatim prose, and repeat
+  consistency; 25 tests pass locally.
 
 ## Prose extraction and grounding details (Commit 2)
 
@@ -96,6 +102,45 @@ We model the input as observations on threads, as of the requested cutoff
    shift (`resolved_earlier`; used sparingly as context).
 5. Render action-first items ordered `act` → `pending` → `fyi`, never as a
    chronological retelling.
+
+Concrete rules implemented in Commit 3:
+
+- **Shift window**: current shift is `[previous day 23:00, morningDate 07:00]`
+  hotel-local, with `07:00:00` included and anything later excluded. Events
+  outside the night window but before cutoff still count as history.
+- **State transitions**:
+  - active thread first opened before the current shift → `still_open`;
+  - active thread with no earlier active observation → `new_tonight`;
+  - previously active thread resolved during this shift → `newly_resolved`;
+  - resolved same shift without an earlier open state, or resolved/info event
+    newly reported → `new_tonight` (FYI);
+  - issue resolved on the immediately preceding shift (with an earlier active
+    observation) → `resolved_earlier` (FYI); older closed history is omitted to
+    keep the handover action-first;
+  - info-only entries (e.g. awareness notes, resolved same-night routine items)
+    appear on their own morning as `new_tonight`/`fyi`, not carried forever.
+- **Reopened threads**: if a thread with a prior active observation was marked
+  resolved and a later observation reports it active again, it stays
+  `still_open` and emits a verification warning (e.g. no-show charge settled in
+  prose, then disputed in `evt_0012`).
+- **Priority**: `resolved`/`info` and "for awareness" items are `fyi`; urgent
+  unresolved facilities leaks, compliance deadlines/backlogs, deposits blocking
+  checkout, guest-safety and explicitly urgent entries are `act`; remaining
+  active items are `pending`.
+- **Item text**: latest thread observation is used (structured event
+  description with room/guest context, or validated prose summary), while
+  `refs` and `sources` retain the whole thread history. Additional
+  `threadKey`, `firstSeen`, `lastUpdated`, `flags` fields are exposed for the
+  UI/logs.
+- **Sources**: only IDs referenced by returned items are included; event text
+  is the exact original description and prose text is the verbatim excerpt.
+- **Warnings** are generated deterministically for empty feed, no observations
+  before cutoff, reopened threads, instruction-like text, ambiguous relative
+  departure dates, contradictions, assumptions, incomplete evidence (e.g.
+  damage charge without photos/approval), non-verbatim LLM quotes, LLM failure
+  fallback, undated prose, and unfiltered fallback use.
+- **Repeat consistency**: no randomness in the deterministic pipeline; fixed
+  ordering and item construction; tested with two identical morning-30 calls.
 
 ## Grounding and incomplete/contradictory data
 
