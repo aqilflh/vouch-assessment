@@ -457,5 +457,6 @@ numeric guard rejecting legitimate translated clock times.
   a public demo endpoint per the brief’s `curl` requirement.
 - The browser view intentionally uses bundled sample data via `/api/sample`;
   arbitrary unseen input is exercised via the JSON API, not file upload.
-- One AI conversation export is to be submitted separately by the candidate
-  (not committed here).
+- AI conversation exports: sanitized transcript is committed as
+  `AI-CONVERSATION.md`; companion Gemini review link:
+  https://share.gemini.google/HwJDWMg3ii9b

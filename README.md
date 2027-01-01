@@ -89,5 +89,8 @@ Malformed JSON / invalid dates / timestamps / field types return `400`.
 - Secrets and LLM credentials are not in the repo; the deployed service reads
   them from an environment file outside Git.
 - Tests: `npm test` (51 passing locally and on the server at last verification).
+- **AI conversation export:** sanitized session transcript committed as
+  `AI-CONVERSATION.md`; companion Gemini review:
+  https://share.gemini.google/HwJDWMg3ii9b
 - Deployment: systemd service behind nginx + Let's Encrypt HTTPS on a private
   VPS for `hotels.aqilmfalah.com`.
