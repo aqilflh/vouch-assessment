@@ -8,6 +8,37 @@ skipped, how grounding and reconciliation work, and honest limits.
 - Commit 1: repository scaffold, sample data copied from the Vouch assessment
   repo (`data/events.json`, `data/night-logs.md`), timezone/cutoff/date
   validation with unit tests (6 passing locally), and project plan recorded.
+- Commit 2: prose section/date parsing, room/thread matching, and prose
+  extraction with a strict quote-validated LLM client plus conservative
+  keyword fallback. Tests cover positive and negative cases (verbatim quote
+  validation, LLM failure fallback, instruction-like prose flagging, ambiguous
+  dates, filler filtering, room-amount collisions, wrong-thread matching);
+  15 tests pass locally.
+
+## Prose extraction and grounding details (Commit 2)
+
+- `parseProseSections` reads dated headings such as
+  `Night of Wed 27 May → morning Thu 28 May`, infers the year against the
+  requested `morningDate` (validating weekdays), and ignores document
+  preamble. Undated prose is assigned to the requested morning only with an
+  explicit warning; sections dated after the requested morning are excluded.
+- LLM extraction is per section, temperature 0, strict JSON, with existing
+  structured events up to that section's cutoff supplied for linking. The model
+  must return an exact verbatim `quote`; the server checks it is a substring of
+  the prose section. Non-verbatim findings are dropped with a warning.
+- Raw LLM fields are normalized through allow-lists (categories, statuses,
+  priorities, flags). Resolved/info items are forced to `fyi`. `relatedEventIds`
+  are filtered to real event IDs, with deterministic room/topic matching added
+  if the model returns none.
+- Deterministic flag detection supplements the model: untrusted instruction
+  patterns, ambiguous relative departure dates (`tomorrow`/`明天` + checkout),
+  assumptions, "couldn't catch/verify", and system-vs-observation mismatches.
+- If the model call fails or no model is configured, a conservative keyword
+  fallback extracts entries verbatim (never translating), flags them with
+  `fallback_verbatim`, and warns that nuanced/non-English entries may need
+  manual review.
+- LLM results are cached in-process by section text + relevant events + model
+  name to keep repeated requests consistent.
 
 ## What we are building
 
