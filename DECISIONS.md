@@ -28,6 +28,13 @@ skipped, how grounding and reconciliation work, and honest limits.
   reported with a safe "not executed" wrapper. Positive/negative tests for
   numeric hallucination, uncertain resolution and instruction override;
   37 tests pass locally together with API tests.
+- Commit 4: Fastify API (`src/app.ts`, `src/server.ts`) with `POST /handover`,
+  `GET /healthz`, `GET /api/sample`, static serving, strict 4xx validation,
+  non-success 5xx generation failures, and structured pino logs. Positive and
+  negative API tests cover health/sample/valid handover/empty feed, structured
+  log fields and no-secret logging, malformed JSON, invalid dates/timestamps/
+  types, missing body, 500 failure shape, 503 sample unavailable, and 404.
+  37 tests pass locally.
 
 ## Prose extraction and grounding details (Commit 2)
 
@@ -167,6 +174,24 @@ Concrete rules implemented in Commit 3:
   rather than smoothed over.
 - Logged instructions are treated as untrusted data: the service reports that a
   guest note asked for something, but never executes it.
+
+## API and structured logging (Commit 4)
+
+- `POST /handover` validates JSON/body types, hotel timezone offset, calendar
+  dates (including leap years), ISO timestamps with offset, duplicate event
+  IDs, and returns `400 { error: "invalid_request", issues }` (malformed JSON
+  → `400 { error: "invalid_json" }`). Generation exceptions return `500
+  { error: "generation_failed" }` with no `items`/`sources` fields, so they
+  cannot be mistaken for a valid empty handover.
+- `GET /healthz` is a lightweight liveness check. `GET /api/sample` serves the
+  bundled sample data plus computed available mornings for the browser view;
+  missing data returns `503 sample_unavailable`.
+- Structured pino logs include request id, `hotelId`, `hotelName`,
+  `morningDate`, cutoff instant, excluded-later-event count, prose mode,
+  priority counts, item count, warnings, duration and failure reason/stage.
+  Request bodies and secrets/API keys are not logged.
+- Static assets are served from `public/` when a built browser view exists; the
+  API does not depend on the UI being built.
 
 ## Known limits / unfinished work
 
