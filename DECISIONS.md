@@ -96,6 +96,13 @@ skipped, how grounding and reconciliation work, and honest limits.
   of inferring `early_checkout_request` from the word refund; injection is
   reported verbatim as untrusted, never executed, and XSS payloads remain text.
   Regression tests added; 48 tests pass locally.
+- Commit 5.8: Case 07A/07B (empty feed vs noise-only shift): whitespace-only
+  prose with no events still returns items [] and the required "No input
+  received; verify the feed." warning. Refined prose source-line merging so it
+  only applies when the line contains an active/pending finding; routine FYI
+  points on a quiet-shift line remain distinct, all `fyi`/`new_tonight`, with
+  empty warnings and zero `act`/`pending`. Regression tests added; 49 tests
+  pass locally.
 
 ## Prose extraction and grounding details (Commit 2)
 

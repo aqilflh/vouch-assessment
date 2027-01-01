@@ -523,6 +523,90 @@ describe('handover reconciliation — positive cases', () => {
     expect(res.meta.counts).toEqual({ act: 1, pending: 0, fyi: 0 });
   });
 
+  it('keeps all-routine noise-only shifts entirely fyi/new_tonight with no forced act or warnings', async () => {
+    const quietProse = [
+      '## Night of Fri 5 Jun → Sat 6 Jun',
+      '',
+      'Quiet shift, all check-ins smooth, lobby plants watered.',
+    ].join('\n');
+    const res = await generateHandover(
+      {
+        hotel,
+        morningDate: '2026-06-06',
+        proseText: quietProse,
+        events: [
+          {
+            id: 'evt_fyi_01',
+            timestamp: '2026-06-06T00:15:00+08:00',
+            type: 'check_in',
+            room: '102',
+            guest: 'Brandon Lee',
+            description: 'Late check-in completed. Deposit SGD 100 collected.',
+            status: 'resolved',
+          },
+          {
+            id: 'evt_fyi_02',
+            timestamp: '2026-06-06T02:10:00+08:00',
+            type: 'note',
+            room: '211',
+            guest: null,
+            description: 'Delivered two extra bath towels upon request.',
+            status: 'resolved',
+          },
+          {
+            id: 'evt_fyi_03',
+            timestamp: '2026-06-06T04:05:00+08:00',
+            type: 'walk_in',
+            room: null,
+            guest: null,
+            description: 'Walk-in inquiry for next month, handed brochure.',
+            status: 'resolved',
+          },
+        ],
+      },
+      {
+        mockProseFindings: [
+          {
+            quote: 'all check-ins smooth',
+            summary: 'All check-ins were smooth.',
+            category: 'check_in',
+            room: null,
+            guest: null,
+            status: 'info',
+            priority: 'fyi',
+            morningDate: '2026-06-06',
+            relatedEventIds: [],
+            flags: [],
+          },
+          {
+            quote: 'lobby plants watered',
+            summary: 'Lobby plants were watered.',
+            category: 'note',
+            room: null,
+            guest: null,
+            status: 'info',
+            priority: 'fyi',
+            morningDate: '2026-06-06',
+            relatedEventIds: [],
+            flags: [],
+          },
+        ],
+      },
+    );
+    expect(res.warnings).toEqual([]);
+    expect(res.meta.counts.act).toBe(0);
+    expect(res.meta.counts.pending).toBe(0);
+    expect(res.items.length).toBeGreaterThanOrEqual(3);
+    for (const item of res.items) {
+      expect(item.priority).toBe('fyi');
+      expect(item.state).toBe('new_tonight');
+    }
+    const texts = res.items.map((i) => i.text).join(' | ');
+    expect(texts).toContain('All check-ins were smooth.');
+    expect(texts).toContain('Lobby plants were watered.');
+    expect(res.items.some((i) => i.text === 'Lobby plants were watered.' && i.refs.includes('prose_1'))).toBe(false);
+  });
+
   it('escalates critical/immediate/lockout maintenance events to act', async () => {
     const res = await generateHandover(
       {
@@ -575,6 +659,20 @@ describe('handover reconciliation — negative cases', () => {
     expect(res.warnings).toEqual(['No input received; verify the feed.']);
     expect(res.meta.counts).toEqual({ act: 0, pending: 0, fyi: 0 });
     expect(res.meta.proseMode).toBe('none');
+
+    const whitespace = await generateHandover(
+      {
+        hotel,
+        events: [],
+        proseText: '   \n  ',
+        morningDate: '2026-06-06',
+      },
+      { llmConfig: null },
+    );
+    expect(whitespace.items).toEqual([]);
+    expect(whitespace.sources).toEqual({});
+    expect(whitespace.warnings).toEqual(['No input received; verify the feed.']);
+    expect(whitespace.meta.proseMode).toBe('none');
   });
 
   it('does not claim a clear night when the requested morning has no data at all', async () => {

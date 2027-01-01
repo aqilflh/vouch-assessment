@@ -374,6 +374,12 @@ export async function generateHandover(
   }
   for (const group of unitGroups.values()) {
     if (group.length <= 1) continue;
+    // Merge only when the line contains an active issue/pending finding; do
+    // not collapse multiple routine FYI notes on one quiet-shift line.
+    const hasActive = group.some(
+      (f) => f.status !== 'resolved' && f.status !== 'info',
+    );
+    if (!hasActive) continue;
     const structuredKeys = [
       ...new Set(
         group.flatMap((f) =>
