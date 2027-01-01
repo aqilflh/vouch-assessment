@@ -363,6 +363,17 @@ function combineFlags(raw: unknown, quote: string): string[] {
   return [...flags];
 }
 
+function numbersForGroundingCheck(summary: string): string[] {
+  // Clock times may legitimately be produced by translating source-language
+  // time expressions (e.g. "7 点半" -> "7:30", "pukul 2 pagi" -> "2:00 AM").
+  // Ignore clock-time digits for the unsupported-number check; amounts, room
+  // numbers, deadlines and dates are still checked strictly.
+  const withoutTimes = summary
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\b/gi, ' ')
+    .replace(/\b\d{1,2}\s*(?:am|pm)\b/gi, ' ');
+  return withoutTimes.match(/\d+/g) ?? [];
+}
+
 function validateRawFinding(
   raw: Record<string, unknown>,
   section: ProseSection,
@@ -390,7 +401,7 @@ function validateRawFinding(
   // room numbers, deadlines, dates) that are absent from the verbatim quote.
   if (summaryRaw && summaryRaw !== quoteRaw) {
     const quoteNumbers = new Set(quoteRaw.match(/\d+/g) ?? []);
-    const summaryNumbers = summaryRaw.match(/\d+/g) ?? [];
+    const summaryNumbers = numbersForGroundingCheck(summaryRaw);
     if (summaryNumbers.some((n) => !quoteNumbers.has(n))) {
       return {
         error: 'summary introduced numbers not present in the verbatim quote',
@@ -565,7 +576,7 @@ const llmCache = new Map<string, Record<string, unknown>[]>();
 
 // Bump this whenever the extraction prompt or validation contract changes so
 // stale model outputs are never reused.
-const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v5';
+const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v6';
 
 function cacheKey(
   section: ProseSection,

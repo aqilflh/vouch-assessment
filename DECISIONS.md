@@ -67,6 +67,12 @@ skipped, how grounding and reconciliation work, and honest limits.
   text, merge their flags for warnings; strengthened prompt to translate
   embedded Chinese/Latin text and times fully; added keycard category
   inference. Regression test added; 44 tests pass locally.
+- Commit 5.4: live Case 03 retest exposed that the numeric-summary guard was
+  too strict for translated clock times (`7 点半` → `7:30`, `2 pagi` →
+  `2:00 AM`): the `30`/`00` tokens were absent verbatim and dropped the 304 and
+  115 findings. Fixed by excluding clock-time digits from the unsupported-number
+  check while still strictly checking amounts, room numbers, deadlines and
+  dates. Added positive test for translated clock times; 45 tests pass locally.
 
 ## Prose extraction and grounding details (Commit 2)
 

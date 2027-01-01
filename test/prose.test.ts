@@ -445,6 +445,44 @@ describe('prose extraction — negative cases', () => {
     expect(result.findings.length).toBeGreaterThan(0);
   });
 
+  it('allows clock times produced by translating source-language time expressions', async () => {
+    const customProse = [
+      '## Night of Mon 1 Jun → Tue 2 Jun',
+      '',
+      '- 115 房的客人说昨晚订了今天早上 7 点半去机场的 Grab/limo，但系统里没看到记录，需要早班同事 7 点一上班马上帮他确认安排。',
+    ].join('\n');
+    const quote =
+      '115 房的客人说昨晚订了今天早上 7 点半去机场的 Grab/limo，但系统里没看到记录，需要早班同事 7 点一上班马上帮他确认安排。';
+    const raw: RawProseFinding[] = [
+      {
+        quote,
+        summary:
+          'Guest in room 115 booked a Grab/limo to the airport for 7:30 this morning but no record is visible; the morning colleague is asked to confirm at 7:00 immediately.',
+        category: 'guest_message',
+        room: '115',
+        guest: null,
+        status: 'open',
+        priority: 'act',
+        morningDate: '2026-06-02',
+        relatedEventIds: [],
+        flags: [],
+      },
+    ];
+    const result = await extractProse({
+      proseText: customProse,
+      requestedMorningDate: '2026-06-02',
+      hotel,
+      events: [],
+      llmOptions: {
+        llmConfig: config('positive-translated-clock-time'),
+        llmFetch: fakeFetch(raw),
+      },
+    });
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0].summary).toContain('7:30');
+    expect(result.warnings).toEqual([]);
+  });
+
   it('drops a finding whose summary introduces numbers not present in the quote', async () => {
     const q = lineQuote('Room 112 aircon');
     const raw: RawProseFinding[] = [
