@@ -512,17 +512,40 @@ function buildUserPrompt(
 
 const llmCache = new Map<string, Record<string, unknown>[]>();
 
+// Bump this whenever the extraction prompt or validation contract changes so
+// stale model outputs are never reused.
+const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v2';
+
 function cacheKey(
   section: ProseSection,
   sectionEvents: FrontDeskEvent[],
+  hotel: Hotel,
   config: LlmConfig,
 ): string {
   const payload = JSON.stringify({
+    version: PROSE_PROMPT_CACHE_VERSION,
+    systemPrompt: buildSystemPrompt(),
     model: config.model,
-    morningDate: section.morningDate,
-    heading: section.heading,
-    body: section.body,
-    events: sectionEvents.map((e) => [e.id, e.timestamp, e.type, e.room, e.status, e.description]),
+    baseUrl: config.baseUrl,
+    hotel: {
+      id: hotel.id,
+      name: hotel.name,
+      timezone: hotel.timezone,
+    },
+    section: {
+      morningDate: section.morningDate,
+      heading: section.heading,
+      body: section.body,
+    },
+    events: sectionEvents.map((e) => ({
+      id: e.id,
+      timestamp: e.timestamp,
+      type: e.type,
+      room: e.room,
+      guest: e.guest,
+      status: e.status,
+      description: e.description,
+    })),
   });
   return createHash('sha256').update(payload).digest('hex');
 }
@@ -534,7 +557,7 @@ async function callLlm(
   config: LlmConfig,
   fetchImpl: typeof fetch,
 ): Promise<Record<string, unknown>[]> {
-  const key = cacheKey(section, sectionEvents, config);
+  const key = cacheKey(section, sectionEvents, hotel, config);
   const cached = llmCache.get(key);
   if (cached) return cached;
 

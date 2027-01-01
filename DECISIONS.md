@@ -12,8 +12,9 @@ skipped, how grounding and reconciliation work, and honest limits.
   extraction with a strict quote-validated LLM client plus conservative
   keyword fallback. Tests cover positive and negative cases (verbatim quote
   validation, LLM failure fallback, instruction-like prose flagging, ambiguous
-  dates, filler filtering, room-amount collisions, wrong-thread matching);
-  15 tests pass locally.
+  dates, filler filtering, room-amount collisions, wrong-thread matching,
+  cache hit vs. cache isolation across hotels/event payloads); 17 tests pass
+  locally.
 
 ## Prose extraction and grounding details (Commit 2)
 
@@ -37,8 +38,10 @@ skipped, how grounding and reconciliation work, and honest limits.
   fallback extracts entries verbatim (never translating), flags them with
   `fallback_verbatim`, and warns that nuanced/non-English entries may need
   manual review.
-- LLM results are cached in-process by section text + relevant events + model
-  name to keep repeated requests consistent.
+- LLM results are cached in-process by a SHA-256 of the prompt version/system
+  prompt, model, base URL, hotel identity/timezone, section heading/body/date,
+  and all relevant event fields (including guest). Identical repeats hit the
+  cache; different payloads cannot reuse another hotel's or event set's result.
 
 ## What we are building
 

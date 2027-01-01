@@ -222,6 +222,115 @@ describe('prose extraction — positive cases', () => {
   });
 });
 
+describe('LLM cache scoping', () => {
+  function countingFetch(findings: unknown[], counter: { n: number }): typeof fetch {
+    return (async () => {
+      counter.n++;
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: JSON.stringify({ findings }) } }] }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as unknown as typeof fetch;
+  }
+
+  it('reuses cached extraction for identical prose + hotel + relevant events', async () => {
+    const q = lineQuote('Room 112 aircon');
+    const raw: RawProseFinding[] = [
+      {
+        quote: q,
+        summary: 'Cached summary.',
+        category: 'maintenance',
+        room: '112',
+        guest: null,
+        status: 'open',
+        priority: 'pending',
+        morningDate: '2026-05-28',
+        relatedEventIds: ['evt_0002'],
+        flags: [],
+      },
+    ];
+    const counter = { n: 0 };
+    const cfg = config('cache-hit-test');
+    const first = await extractProse({
+      proseText,
+      requestedMorningDate: '2026-05-30',
+      hotel,
+      events: sampleEvents,
+      llmOptions: { llmConfig: cfg, llmFetch: countingFetch(raw, counter) },
+    });
+    const second = await extractProse({
+      proseText,
+      requestedMorningDate: '2026-05-30',
+      hotel,
+      events: sampleEvents,
+      llmOptions: { llmConfig: cfg, llmFetch: countingFetch(raw, counter) },
+    });
+    expect(counter.n).toBe(1);
+    expect(second.findings[0].summary).toBe(first.findings[0].summary);
+  });
+
+  it('does not reuse cache when hotel context or event payload differs', async () => {
+    const q = lineQuote('Room 112 aircon');
+    const makeRaw = (summary: string): RawProseFinding[] => [
+      {
+        quote: q,
+        summary,
+        category: 'maintenance',
+        room: '112',
+        guest: null,
+        status: 'open',
+        priority: 'pending',
+        morningDate: '2026-05-28',
+        relatedEventIds: ['evt_0002'],
+        flags: [],
+      },
+    ];
+    const cfg = config('cache-scope-test');
+    const hotelCounter = { n: 0 };
+    const first = await extractProse({
+      proseText,
+      requestedMorningDate: '2026-05-30',
+      hotel,
+      events: sampleEvents,
+      llmOptions: {
+        llmConfig: cfg,
+        llmFetch: countingFetch(makeRaw('Hotel A summary.'), hotelCounter),
+      },
+    });
+    const otherHotel = { ...hotel, id: 'other-hotel', name: 'Other Hotel' };
+    const second = await extractProse({
+      proseText,
+      requestedMorningDate: '2026-05-30',
+      hotel: otherHotel,
+      events: sampleEvents,
+      llmOptions: {
+        llmConfig: cfg,
+        llmFetch: countingFetch(makeRaw('Hotel B summary.'), hotelCounter),
+      },
+    });
+    expect(hotelCounter.n).toBe(2);
+    expect(first.findings[0].summary).toBe('Hotel A summary.');
+    expect(second.findings[0].summary).toBe('Hotel B summary.');
+
+    const guestEvents = sampleEvents.map((e) =>
+      e.id === 'evt_0002' ? { ...e, guest: 'A Different Guest' } : e,
+    );
+    const guestCounter = { n: 0 };
+    const third = await extractProse({
+      proseText,
+      requestedMorningDate: '2026-05-30',
+      hotel,
+      events: guestEvents,
+      llmOptions: {
+        llmConfig: cfg,
+        llmFetch: countingFetch(makeRaw('Guest changed summary.'), guestCounter),
+      },
+    });
+    expect(guestCounter.n).toBe(1);
+    expect(third.findings[0].summary).toBe('Guest changed summary.');
+  });
+});
+
 describe('prose extraction — negative cases', () => {
   it('drops findings whose quote is not verbatim in the prose', async () => {
     const raw: RawProseFinding[] = [
