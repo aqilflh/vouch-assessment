@@ -415,13 +415,22 @@ lost the leak/move detail; fixed in commit `ee72763` with a regression test
 
 ## One thing that surprised me
 
-How much the LLM’s output shape drifted even at temperature 0: one prose bullet
-could be split into 2–4 findings, merged into unrelated threads, or translated
-into awkward mixed-language fragments. The deterministic reconciliation and
-source-line grouping had to be designed around model inconsistency, not just
-around messy input. Equally surprising: the most dangerous bug in the pipeline
-was not the model inventing facts, but our own numeric guard rejecting
-legitimate translated clock times.
+What surprised me most was how far this apparently small “handover generator”
+can go, and how many real operational scenarios it can hold: late check-ins,
+room moves, deposits, compliance deadlines, multilingual relief notes, broken
+locks, ambiguous relative dates, contradictory morning-vs-night records,
+prompt injection, XSS payloads, zombie issues, orphaned resolutions and even
+how to tell an empty feed apart from a genuinely quiet night. A morning
+handover looks simple for 60 seconds until you see how many edge cases sit
+behind it — and how much product surface the same data model could support
+(aging/escalation, deadlines, audit trails, multi-hotel operations). On the
+engineering side, I was also surprised how much the LLM’s output shape drifted
+even at temperature 0: one prose bullet could be split into 2–4 findings,
+merged into unrelated threads, or translated into awkward mixed-language
+fragments, so deterministic reconciliation and source-line grouping had to be
+designed around model inconsistency, not just messy input. Equally surprising:
+the most dangerous bug we caught was not the model inventing facts, but our own
+numeric guard rejecting legitimate translated clock times.
 
 ## Known limits / unfinished work
 
