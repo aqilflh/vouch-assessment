@@ -364,9 +364,9 @@ function validateRawFinding(
   proseText: string,
   sectionEvents: FrontDeskEvent[],
   allowQuoteFromFullProse = false,
-): { finding?: Omit<ProseFinding, 'id'>; error?: string } {
+): { finding?: Omit<ProseFinding, 'id'>; error?: string; errorKind?: 'quote' | 'summary' } {
   const quoteRaw = typeof raw.quote === 'string' ? raw.quote.trim() : '';
-  if (!quoteRaw) return { error: 'missing quote' };
+  if (!quoteRaw) return { error: 'missing quote', errorKind: 'quote' };
   let offset = section.body.indexOf(quoteRaw);
   if (offset < 0 && allowQuoteFromFullProse) {
     const fullOffset = proseText.indexOf(quoteRaw);
@@ -375,14 +375,28 @@ function validateRawFinding(
     }
   }
   if (offset < 0) {
-    return { error: 'quote is not a verbatim substring of the prose section' };
+    return { error: 'quote is not a verbatim substring of the prose section', errorKind: 'quote' };
   }
 
   const summaryRaw = typeof raw.summary === 'string' ? raw.summary.trim() : '';
-  const summary = summaryRaw || quoteRaw;
+  let summary = summaryRaw || quoteRaw;
+
+  // Grounding guard: a summary may not introduce numeric facts (amounts,
+  // room numbers, deadlines, dates) that are absent from the verbatim quote.
+  if (summaryRaw && summaryRaw !== quoteRaw) {
+    const quoteNumbers = new Set(quoteRaw.match(/\d+/g) ?? []);
+    const summaryNumbers = summaryRaw.match(/\d+/g) ?? [];
+    if (summaryNumbers.some((n) => !quoteNumbers.has(n))) {
+      return {
+        error: 'summary introduced numbers not present in the verbatim quote',
+        errorKind: 'summary',
+      };
+    }
+  }
+
   const category = normalizeCategory(raw.category);
-  const status = normalizeStatus(raw.status);
-  const priority = normalizePriority(raw.priority, status);
+  let status = normalizeStatus(raw.status);
+  let priority = normalizePriority(raw.priority, status);
 
   let room: string | null = null;
   if (typeof raw.room === 'string' || typeof raw.room === 'number') {
@@ -419,6 +433,24 @@ function validateRawFinding(
   }
 
   const flags = combineFlags(raw.flags, quoteRaw);
+
+  // Model output is untrusted: deterministic safety overrides.
+  const uncertain = flags.some((f) =>
+    ['incomplete', 'assumption', 'contradictory'].includes(f),
+  );
+  if (flags.includes('untrusted_instruction')) {
+    status = 'pending';
+    priority = 'pending';
+    summary = `Untrusted instruction-like text in source (not executed; reported verbatim): ${quoteRaw}`;
+  } else if (uncertain && status === 'resolved') {
+    // An uncertain/contradictory/assumed entry must not be reported as resolved.
+    status = 'pending';
+    priority = 'pending';
+    summary = `Unverified entry (do not treat as resolved): ${quoteRaw}`;
+  } else if (status === 'resolved' || status === 'info') {
+    priority = 'fyi';
+  }
+
   const sourceOffset = section.bodyStartOffset + offset;
 
   return {
@@ -481,7 +513,7 @@ function buildSystemPrompt(): string {
     'Return JSON only, no markdown, with shape {"findings":[...]} and nothing else.',
     'Each finding must have: quote (exact verbatim contiguous substring copied from the provided prose; keep original language), summary (faithful concise English summary, preserving uncertainty and negation; do not invent facts, names, amounts, actions or resolutions), category, room (string number or null), guest (string or null), status ("open"|"resolved"|"pending"|"info"), priority ("act"|"pending"|"fyi"), relatedEventIds (array of matching existing structured event ids only, else []), flags (array using only: incomplete, contradictory, ambiguous_date, assumption, untrusted_instruction).',
     'Categories: maintenance, facilities, compliance, deposit_issue, no_show, check_in_issue, check_in, guest_safety, finance, complaint, incident, early_checkout_request, damage_report, guest_message, lost_keycard, walk_in, note, amenity, other.',
-    'Rules: split distinct operational points into separate findings; skip greetings, filler and meta-commentary. Do not resolve an issue unless the text explicitly says it is resolved/settled/fixed/charged/closed. Preserve hedges such as "assume", "maybe", "could not verify", "not sure" and mark them with flags. If a departure date is relative/ambiguous (e.g. "tomorrow morning", "明天一早"), keep it relative in the summary and add flag "ambiguous_date". If system records contradict observations, add flags "contradictory" and "incomplete". If room is uncertain, use null and flag "incomplete". If an entry merely notes something for awareness, use status "info" and priority "fyi".',
+    'Rules: split distinct operational points into separate findings; skip greetings, filler and meta-commentary. Do not resolve an issue unless the text explicitly says it is resolved/settled/fixed/charged/closed. Preserve hedges such as "assume", "maybe", "could not verify", "not sure" and mark them with flags. If a departure date is relative/ambiguous (e.g. "tomorrow morning", "明天一早"), keep it relative in the summary and add flag "ambiguous_date". If system records contradict observations, add flags "contradictory" and "incomplete". If room is uncertain, use null and flag "incomplete". If an entry merely notes something for awareness, use status "info" and priority "fyi". Never invent numbers, amounts, dates, names or rooms: every number in summary must appear verbatim in quote, and relative dates must stay relative.',
     'Priority: act = urgent/safety/immediate risk or deadline; pending = needs follow-up/decision/verification; fyi = routine, resolved, informational.',
     'relatedEventIds: match to an existing event only when it clearly refers to the same room/guest/issue (e.g. an update or follow-up); otherwise [].',
   ].join(' ');
@@ -514,7 +546,7 @@ const llmCache = new Map<string, Record<string, unknown>[]>();
 
 // Bump this whenever the extraction prompt or validation contract changes so
 // stale model outputs are never reused.
-const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v2';
+const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v3';
 
 function cacheKey(
   section: ProseSection,
@@ -903,12 +935,14 @@ export async function extractProse(opts: {
   }
 
   const validated: Omit<ProseFinding, 'id'>[] = [];
-  let dropped = 0;
+  let droppedQuote = 0;
+  let droppedSummary = 0;
   for (const { raw, section } of rawFindings) {
     const sectionEvents = sectionEventsById.get(section.morningDate) ?? [];
     const result = validateRawFinding(raw, section, proseText, sectionEvents, true);
     if (!result.finding) {
-      dropped++;
+      if (result.errorKind === 'summary') droppedSummary++;
+      else droppedQuote++;
       continue;
     }
     // Preserve fallback's source offset if supplied (section could be a copy).
@@ -917,9 +951,14 @@ export async function extractProse(opts: {
     }
     validated.push(result.finding);
   }
-  if (dropped > 0) {
+  if (droppedQuote > 0) {
     warnings.push(
-      `Dropped ${dropped} prose finding(s) whose quote was not verbatim in the source.`,
+      `Dropped ${droppedQuote} prose finding(s) whose quote was not verbatim in the source.`,
+    );
+  }
+  if (droppedSummary > 0) {
+    warnings.push(
+      `Dropped ${droppedSummary} prose finding(s) whose summary introduced numbers not present in the quote.`,
     );
   }
 

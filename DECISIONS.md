@@ -21,6 +21,13 @@ skipped, how grounding and reconciliation work, and honest limits.
   exclusion, reopen detection, resolved_earlier, ambiguity/injection/incomplete
   warnings, empty feed, no-data morning, non-verbatim prose, and repeat
   consistency; 25 tests pass locally.
+- Commit 3.1 (LLM hardening): prose summaries may not introduce numeric facts
+  absent from the verbatim quote; uncertain/assumption/contradictory entries
+  claimed as resolved are downgraded to pending with a neutral verbatim
+  wrapper; instruction-like text is forced pending, never resolved/act, and
+  reported with a safe "not executed" wrapper. Positive/negative tests for
+  numeric hallucination, uncertain resolution and instruction override;
+  37 tests pass locally together with API tests.
 
 ## Prose extraction and grounding details (Commit 2)
 
@@ -40,6 +47,12 @@ skipped, how grounding and reconciliation work, and honest limits.
 - Deterministic flag detection supplements the model: untrusted instruction
   patterns, ambiguous relative departure dates (`tomorrow`/`明天` + checkout),
   assumptions, "couldn't catch/verify", and system-vs-observation mismatches.
+- LLM output is treated as untrusted input: summaries that contain numeric
+  tokens not present in the verbatim quote are dropped with a warning; if the
+  model marks an entry resolved while flagging it incomplete/assumption/
+  contradictory, the server forces status/priority `pending` and replaces the
+  summary with a neutral verbatim wrapper; instruction-like entries are forced
+  `pending` and wrapped as untrusted, never marked resolved or `act`.
 - If the model call fails or no model is configured, a conservative keyword
   fallback extracts entries verbatim (never translating), flags them with
   `fallback_verbatim`, and warns that nuanced/non-English entries may need
