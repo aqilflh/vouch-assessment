@@ -110,6 +110,11 @@ skipped, how grounding and reconciliation work, and honest limits.
   tickets with no prior history remain `new_tonight`/`fyi` (not
   `newly_resolved`); no room/guest is invented. Regression test added; 50 tests
   pass locally.
+- Commit 5.10: Case 09 (multi-night zombie issues): broken locks / doors that
+  cannot be secured escalate to `act` (structured event priority + active prose
+  severity regex), so Room 212 balcony lock remains `still_open`/`act` on
+  morning 10 alongside Room 303 compliance; fallback treats "approved" routine
+  notes as resolved/fyi. Regression test added; 51 tests pass locally.
 
 ## Prose extraction and grounding details (Commit 2)
 

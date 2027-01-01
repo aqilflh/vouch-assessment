@@ -607,6 +607,58 @@ describe('handover reconciliation — positive cases', () => {
     expect(res.items.some((i) => i.text === 'Lobby plants were watered.' && i.refs.includes('prose_1'))).toBe(false);
   });
 
+  it('keeps multi-night zombie compliance and broken-lock issues as still_open act', async () => {
+    const res = await generateHandover(
+      {
+        hotel,
+        morningDate: '2026-06-10',
+        proseText:
+          '## Night of Tue 9 Jun → Wed 10 Jun\n\n- Routine night, guest in 105 asked for late checkout at 14:00, approved.',
+        events: [
+          {
+            id: 'evt_zom_01',
+            timestamp: '2026-06-06T01:15:00+08:00',
+            type: 'compliance',
+            room: '303',
+            guest: 'Elena Rostova',
+            description:
+              'Foreign guest passport not scanned into immigration system due to scanner outage. Must be submitted within 48 hours.',
+            status: 'unresolved',
+          },
+          {
+            id: 'evt_zom_02',
+            timestamp: '2026-06-07T02:00:00+08:00',
+            type: 'maintenance',
+            room: '212',
+            guest: null,
+            description:
+              'Balcony sliding door lock broken — door cannot be secured from inside. Room placed out of service.',
+            status: 'unresolved',
+          },
+          {
+            id: 'evt_zom_03',
+            timestamp: '2026-06-10T01:50:00+08:00',
+            type: 'note',
+            room: '105',
+            guest: 'Kevin Tan',
+            description: 'Late checkout approved until 14:00.',
+            status: 'resolved',
+          },
+        ],
+      },
+      { llmConfig: null },
+    );
+    const compliance = res.items.find((i) => i.threadKey === 'compliance:immigration')!;
+    expect(compliance.state).toBe('still_open');
+    expect(compliance.priority).toBe('act');
+    const lock = res.items.find((i) => i.refs.includes('evt_zom_02'))!;
+    expect(lock.state).toBe('still_open');
+    expect(lock.priority).toBe('act');
+    const routine = res.items.find((i) => i.refs.includes('evt_zom_03'))!;
+    expect(routine.state).toBe('new_tonight');
+    expect(routine.priority).toBe('fyi');
+  });
+
   it('escalates critical/immediate/lockout maintenance events to act', async () => {
     const res = await generateHandover(
       {

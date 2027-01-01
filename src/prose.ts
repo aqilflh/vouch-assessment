@@ -482,7 +482,7 @@ function validateRawFinding(
   } else if (
     status !== 'resolved' &&
     !flags.includes('untrusted_instruction') &&
-    /bocor|leak|overflow|flood|teruk|severe|urgent|emergency|plumber|terpaksa tukar|moved to room|must be blocked|blocked until|can't leave|cannot leave|保险箱|赶飞机/i.test(
+    /bocor|leak|overflow|flood|teruk|severe|urgent|emergency|plumber|terpaksa tukar|moved to room|must be blocked|blocked until|can't leave|cannot leave|lock\s+broken|broken\s+lock|cannot be secured|can't be secured|not secure|保险箱|赶飞机/i.test(
       `${quoteRaw} ${summary}`,
     )
   ) {
@@ -752,9 +752,9 @@ function fallbackAnalyze(
   if (!hasSignal) return null;
 
   const explicitlyResolved =
-    /settle\s*了|settled|resolved|\bfixed\b|stopped|all fine|safety deposit taken|deposit taken|closed|charge.*confirmed/i.test(
+    /settle\s*了|settled|resolved|\bfixed\b|stopped|all fine|safety deposit taken|deposit taken|closed|charge.*confirmed|\bapproved\b/i.test(
       chunk,
-    ) && !/not (?:fixed|settled|resolved)|still not|no one came|still no deposit/i.test(chunk);
+    ) && !/not (?:fixed|settled|resolved|approved)|still not|no one came|still no deposit/i.test(chunk);
   const openish =
     /still|not fixed|out of order|no deposit|never|no one came|flag|passing it on|needs|chase|tomorrow|not settled|not open|couldn't|could not|unresolved|assume|not sure/i.test(
       lower,
