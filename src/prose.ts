@@ -35,6 +35,7 @@ export interface RawProseFinding {
 export interface ProseFinding extends RawProseFinding {
   id: string;
   sourceOffset: number;
+  sourceUnitStart: number;
 }
 
 export interface ProseResult {
@@ -482,6 +483,8 @@ function validateRawFinding(
   }
 
   const sourceOffset = section.bodyStartOffset + offset;
+  const lineStart = section.body.lastIndexOf('\n', offset - 1) + 1;
+  const sourceUnitStart = section.bodyStartOffset + lineStart;
 
   return {
     finding: {
@@ -496,6 +499,7 @@ function validateRawFinding(
       relatedEventIds,
       flags,
       sourceOffset,
+      sourceUnitStart,
     },
   };
 }
@@ -801,6 +805,8 @@ function extractFallback(
         relatedEventIds,
         flags: [...new Set([...analysis.flags, 'fallback_verbatim'])],
         sourceOffset: section.bodyStartOffset + offset,
+        sourceUnitStart:
+          section.bodyStartOffset + (section.body.lastIndexOf('\n', offset - 1) + 1),
       });
     }
   }

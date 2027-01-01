@@ -51,6 +51,7 @@ interface Observation {
   threadKey: string;
   isProse: boolean;
   morningDate: string; // for events: inferred shift morning; for prose: section date
+  sourceUnitStart?: number;
   event?: FrontDeskEvent;
   finding?: ProseFinding;
 }
@@ -181,27 +182,28 @@ function buildThreadKeyForFinding(
 }
 
 /**
- * When one night's bullet is split into multiple active prose findings that
- * land in the same thread (e.g. a leak/move followed by "block the room"),
- * keep all of those summaries in the item text instead of losing earlier
- * details to the last finding.
+ * When one source line/bullet is split into multiple prose findings, keep all
+ * of their summaries in the item text (chronological order) instead of losing
+ * earlier details to the last finding. Flags are merged for warnings.
  */
 function combineActiveProse(
-  stateObs: Observation[],
+  observations: Observation[],
   last: Observation,
 ): { text: string; flags: string[] } {
   const flags = new Set(last.flags);
-  if (!last.isProse) return { text: last.itemText, flags: [...flags] };
-  const sameNight = stateObs.filter(
+  if (!last.isProse || last.sourceUnitStart === undefined) {
+    return { text: last.itemText, flags: [...flags] };
+  }
+  const sameUnit = observations.filter(
     (o) =>
       o.isProse &&
-      (o.outcome === 'open' || o.outcome === 'pending') &&
-      o.morningDate === last.morningDate,
+      o.morningDate === last.morningDate &&
+      o.sourceUnitStart === last.sourceUnitStart,
   );
-  if (sameNight.length <= 1) return { text: last.itemText, flags: [...flags] };
+  if (sameUnit.length <= 1) return { text: last.itemText, flags: [...flags] };
   const parts: string[] = [];
   const seen = new Set<string>();
-  for (const obs of sameNight) {
+  for (const obs of sameUnit) {
     const text = obs.itemText.trim();
     if (text && !seen.has(text)) {
       seen.add(text);
@@ -349,6 +351,48 @@ export async function generateHandover(
     });
   }
 
+  const findingKeys = new Map<string, string>();
+  for (const finding of prose.findings) {
+    findingKeys.set(finding.id, buildThreadKeyForFinding(finding, eventById));
+  }
+  // Findings split from the same source line/bullet belong to one incident:
+  // unify their thread key (prefer the existing structured thread they link to).
+  const unitGroups = new Map<string, ProseFinding[]>();
+  for (const finding of prose.findings) {
+    if (finding.morningDate > morningDate) continue;
+    const unitKey = `${finding.morningDate}|${finding.sourceUnitStart}`;
+    const group = unitGroups.get(unitKey) ?? [];
+    group.push(finding);
+    unitGroups.set(unitKey, group);
+  }
+  for (const group of unitGroups.values()) {
+    if (group.length <= 1) continue;
+    const structuredKeys = [
+      ...new Set(
+        group.flatMap((f) =>
+          f.relatedEventIds
+            .map((id) => eventById.get(id))
+            .filter((ev): ev is FrontDeskEvent => Boolean(ev))
+            .map((ev) => threadKeyForEvent(ev)),
+        ),
+      ),
+    ];
+    let anchor: string | null = null;
+    if (structuredKeys.length === 1) {
+      anchor = structuredKeys[0];
+    } else if (structuredKeys.length === 0) {
+      const ranked = [...group].sort(
+        (a, b) =>
+          PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
+          a.sourceOffset - b.sourceOffset,
+      );
+      anchor = findingKeys.get(ranked[0].id) ?? null;
+    }
+    if (anchor) {
+      for (const finding of group) findingKeys.set(finding.id, anchor);
+    }
+  }
+
   for (const finding of prose.findings) {
     if (finding.morningDate > morningDate) continue;
     const outcome = proseOutcome(finding.status);
@@ -371,9 +415,11 @@ export async function generateHandover(
       guest: finding.guest,
       itemText: finding.summary,
       flags: finding.flags,
-      threadKey: buildThreadKeyForFinding(finding, eventById),
+      threadKey:
+        findingKeys.get(finding.id) ?? buildThreadKeyForFinding(finding, eventById),
       isProse: true,
       morningDate: finding.morningDate,
+      sourceUnitStart: finding.sourceUnitStart,
       finding,
     });
   }
@@ -455,7 +501,7 @@ export async function generateHandover(
         );
         state = anyActiveBeforeCurrentShift ? 'still_open' : 'new_tonight';
         priority = last.priority;
-        const combined = combineActiveProse(stateObs, last);
+        const combined = combineActiveProse(list, last);
         itemText = combined.text;
         itemFlags = combined.flags;
         latestForItem = last;

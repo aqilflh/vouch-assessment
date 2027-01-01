@@ -412,6 +412,112 @@ describe('handover reconciliation — positive cases', () => {
     expect(res.items[0].state).toBe('new_tonight');
   });
 
+  it('merges multiple findings split from one bullet and links them to the structured thread', async () => {
+    const customProse = [
+      '## Night of Wed 3 Jun → Thu 4 Jun (04:15 AM)',
+      '',
+      '- Guest in 310 came down to lobby very upset at 4:15am — says the toilet in 310 is STILL overflowing onto the bathroom floor even though night tech claimed it was fixed earlier. Gave extra bath towels, still needs plumber urgently.',
+    ].join('\n');
+    const events: FrontDeskEvent[] = [
+      {
+        id: 'evt_c01',
+        timestamp: '2026-06-04T01:20:00+08:00',
+        type: 'maintenance',
+        room: '310',
+        guest: 'David Teo',
+        description: 'Toilet clogged and overflowing in room 310.',
+        status: 'unresolved',
+      },
+      {
+        id: 'evt_c02',
+        timestamp: '2026-06-04T02:45:00+08:00',
+        type: 'maintenance',
+        room: '310',
+        guest: 'David Teo',
+        description: 'Night technician cleared blockage in room 310 toilet. Tested flush, working normally.',
+        status: 'resolved',
+      },
+    ];
+    const f = (
+      quote: string,
+      summary: string,
+      category: string,
+      status: 'open' | 'info',
+      priority: 'act' | 'fyi',
+      relatedEventIds: string[],
+      flags: string[],
+    ): RawProseFinding => ({
+      quote,
+      summary,
+      category,
+      room: '310',
+      guest: null,
+      status,
+      priority,
+      morningDate: '2026-06-04',
+      relatedEventIds,
+      flags,
+    });
+    const res = await generateHandover(
+      { hotel, events, proseText: customProse, morningDate: '2026-06-04' },
+      {
+        mockProseFindings: [
+          f(
+            'Guest in 310 came down to lobby very upset at 4:15am',
+            'Guest from room 310 came to the lobby very upset at 4:15am.',
+            'complaint',
+            'open',
+            'act',
+            [],
+            [],
+          ),
+          f(
+            'says the toilet in 310 is STILL overflowing onto the bathroom floor even though night tech claimed it was fixed earlier.',
+            'Guest reports the toilet in room 310 is still overflowing despite the night technician claiming it was fixed earlier.',
+            'facilities',
+            'open',
+            'act',
+            ['evt_c01', 'evt_c02'],
+            [],
+          ),
+          f(
+            'Gave extra bath towels',
+            'Extra bath towels were provided.',
+            'amenity',
+            'info',
+            'fyi',
+            [],
+            [],
+          ),
+          f(
+            'still needs plumber urgently.',
+            'A plumber is still urgently needed.',
+            'facilities',
+            'open',
+            'act',
+            ['evt_c01'],
+            ['contradictory', 'incomplete'],
+          ),
+        ],
+      },
+    );
+    expect(res.items).toHaveLength(1);
+    const item = res.items[0];
+    expect(item.threadKey).toBe('facility:310');
+    expect(item.state).toBe('new_tonight');
+    expect(item.priority).toBe('act');
+    expect(item.text).toMatch(/upset/);
+    expect(item.text).toMatch(/overflowing/);
+    expect(item.text).toMatch(/bath towels/);
+    expect(item.text).toMatch(/plumber/);
+    expect(item.flags).toEqual(expect.arrayContaining(['contradictory', 'incomplete']));
+    expect(item.refs).toEqual(
+      expect.arrayContaining(['evt_c01', 'evt_c02', 'prose_1', 'prose_2', 'prose_3', 'prose_4']),
+    );
+    expect(res.warnings.some((w) => w.includes('facility:310 was marked resolved earlier'))).toBe(true);
+    expect(res.meta.counts).toEqual({ act: 1, pending: 0, fyi: 0 });
+  });
+
   it('repeat requests keep supported facts, actions, ordering and sources stable', async () => {
     const first = await generateFor('2026-05-30');
     const second = await generateFor('2026-05-30');

@@ -73,6 +73,15 @@ skipped, how grounding and reconciliation work, and honest limits.
   115 findings. Fixed by excluding clock-time digits from the unsupported-number
   check while still strictly checking amounts, room numbers, deadlines and
   dates. Added positive test for translated clock times; 45 tests pass locally.
+- Commit 5.5: Case 04 (JSON resolved vs prose still broken) confirmed the
+  contradiction/reopen guard works, but exposed that one prose bullet split
+  into 4 model findings produced 3 separate items (complaint, maintenance,
+  amenity). Fixed by tracking the source line/unit of each prose finding and
+  unifying findings from the same source line into one thread (preferring the
+  structured thread they link to), combining their summaries into one item
+  text and merging flags. Regression test asserts one item with all refs,
+  `new_tonight`/`act`, combined text, contradiction flags and reopen warning;
+  46 tests pass locally.
 
 ## Prose extraction and grounding details (Commit 2)
 
