@@ -523,6 +523,32 @@ describe('handover reconciliation — positive cases', () => {
     expect(res.meta.counts).toEqual({ act: 1, pending: 0, fyi: 0 });
   });
 
+  it('escalates critical/immediate/lockout maintenance events to act', async () => {
+    const res = await generateHandover(
+      {
+        hotel,
+        morningDate: '2026-06-05',
+        proseText: '',
+        events: [
+          {
+            id: 'evt_sec_02',
+            timestamp: '2026-06-05T02:15:00+08:00',
+            type: 'maintenance',
+            room: '202',
+            guest: null,
+            description:
+              'Main door electronic lock battery critical (5%). Needs immediate replacement before guest locks out.',
+            status: 'unresolved',
+          },
+        ],
+      },
+      { llmConfig: null },
+    );
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0].priority).toBe('act');
+    expect(res.items[0].state).toBe('new_tonight');
+  });
+
   it('repeat requests keep supported facts, actions, ordering and sources stable', async () => {
     const first = await generateFor('2026-05-30');
     const second = await generateFor('2026-05-30');

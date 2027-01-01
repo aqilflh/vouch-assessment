@@ -112,7 +112,7 @@ function eventPriority(event: FrontDeskEvent, outcome: ObservationStatus): Prior
   if (type === 'guest_safety') return 'act';
   if (type === 'guest_message') return 'pending';
   if (
-    /leak|flood|safe|locked|can't leave|cannot leave|flight|urgent|emergency|unsafe|deadline/.test(
+    /leak|flood|safe|locked|can't leave|cannot leave|flight|urgent|emergency|unsafe|deadline|critical|immediate|before .*locks? out|locks out|锁/.test(
       desc,
     )
   ) {

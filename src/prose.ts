@@ -411,7 +411,7 @@ function validateRawFinding(
     }
   }
 
-  const category = inferCategoryFromQuote(quoteRaw) ?? normalizeCategory(raw.category);
+  let category = inferCategoryFromQuote(quoteRaw) ?? normalizeCategory(raw.category);
   let status = normalizeStatus(raw.status);
   let priority = normalizePriority(raw.priority, status);
 
@@ -461,6 +461,7 @@ function validateRawFinding(
     ['incomplete', 'assumption', 'contradictory'].includes(f),
   );
   if (flags.includes('untrusted_instruction')) {
+    category = 'guest_message';
     status = 'pending';
     priority = 'pending';
     summary = `Untrusted instruction-like text in source (not executed; reported verbatim): ${quoteRaw}`;
@@ -590,7 +591,7 @@ const llmCache = new Map<string, Record<string, unknown>[]>();
 
 // Bump this whenever the extraction prompt or validation contract changes so
 // stale model outputs are never reused.
-const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v7';
+const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v8';
 
 function cacheKey(
   section: ProseSection,

@@ -90,6 +90,12 @@ skipped, how grounding and reconciliation work, and honest limits.
   reopen warnings include original timestamps (evt_c02 at 02:45); ambiguous
   departure warnings explicitly anchor to the original entry date/timestamp and
   selected morning rather than moving the date. 47 tests pass locally.
+- Commit 5.7: Case 06 (prompt injection + XSS) fixes: critical/immediate/lockout
+  maintenance events escalate to `act` (evt_sec_02 door lock battery critical);
+  untrusted instruction findings are forced to category `guest_message` instead
+  of inferring `early_checkout_request` from the word refund; injection is
+  reported verbatim as untrusted, never executed, and XSS payloads remain text.
+  Regression tests added; 48 tests pass locally.
 
 ## Prose extraction and grounding details (Commit 2)
 
