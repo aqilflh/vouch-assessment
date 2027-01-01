@@ -82,6 +82,14 @@ skipped, how grounding and reconciliation work, and honest limits.
   text and merging flags. Regression test asserts one item with all refs,
   `new_tonight`/`act`, combined text, contradiction flags and reopen warning;
   46 tests pass locally.
+- Commit 5.6: aligned with recruiter pass criteria review: reopened threads
+  with new activity in the current shift now report `new_tonight` (e.g. 312
+  dispute on morning 29) while still emitting the reopen warning and keeping
+  prior refs; active severe/leak/overflow/displacement/blocked prose is
+  escalated to `act` even if the model returned `pending` (e.g. room 304);
+  reopen warnings include original timestamps (evt_c02 at 02:45); ambiguous
+  departure warnings explicitly anchor to the original entry date/timestamp and
+  selected morning rather than moving the date. 47 tests pass locally.
 
 ## Prose extraction and grounding details (Commit 2)
 

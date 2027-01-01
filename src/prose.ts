@@ -478,6 +478,16 @@ function validateRawFinding(
     // Pure daytime/awareness notes are FYI on the night they are logged, not carried open forever.
     status = 'info';
     priority = 'fyi';
+  } else if (
+    status !== 'resolved' &&
+    !flags.includes('untrusted_instruction') &&
+    /bocor|leak|overflow|flood|teruk|severe|urgent|emergency|plumber|terpaksa tukar|moved to room|must be blocked|blocked until|can't leave|cannot leave|保险箱|赶飞机/i.test(
+      `${quoteRaw} ${summary}`,
+    )
+  ) {
+    // Active severe/hazard/displacement prose is action-first even if the
+    // model labelled it pending.
+    priority = 'act';
   } else if (status === 'resolved' || status === 'info') {
     priority = 'fyi';
   }
@@ -580,7 +590,7 @@ const llmCache = new Map<string, Record<string, unknown>[]>();
 
 // Bump this whenever the extraction prompt or validation contract changes so
 // stale model outputs are never reused.
-const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v6';
+const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v7';
 
 function cacheKey(
   section: ProseSection,

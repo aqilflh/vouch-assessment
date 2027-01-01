@@ -248,9 +248,9 @@ describe('handover reconciliation — positive cases', () => {
     expect(leak.refs).toEqual(expect.arrayContaining(['evt_0008', 'evt_0013']));
     expect(leak.refs).not.toContain('evt_0014');
 
-    // No-show was settled in prose, then disputed in evt_0012 -> reopened warning and still open.
+    // No-show was settled in prose, then disputed in evt_0012 -> reopened in the current shift.
     const noShow = itemByThread(res, 'no_show:312');
-    expect(noShow.state).toBe('still_open');
+    expect(noShow.state).toBe('new_tonight');
     expect(noShow.priority).toBe('pending');
     expect(noShow.refs).toEqual(expect.arrayContaining(['evt_0010', 'evt_0012']));
     expect(res.warnings.some((w) => w.includes('no_show:312 was marked resolved earlier'))).toBe(true);
@@ -515,6 +515,11 @@ describe('handover reconciliation — positive cases', () => {
       expect.arrayContaining(['evt_c01', 'evt_c02', 'prose_1', 'prose_2', 'prose_3', 'prose_4']),
     );
     expect(res.warnings.some((w) => w.includes('facility:310 was marked resolved earlier'))).toBe(true);
+    expect(
+      res.warnings.some(
+        (w) => w.includes('evt_c02 at 2026-06-04T02:45:00+08:00') && w.includes('prose_1'),
+      ),
+    ).toBe(true);
     expect(res.meta.counts).toEqual({ act: 1, pending: 0, fyi: 0 });
   });
 

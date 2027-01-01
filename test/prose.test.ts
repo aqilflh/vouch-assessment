@@ -185,6 +185,43 @@ describe('prose extraction — positive cases', () => {
     expect(proseText).toContain(f208.quote);
   });
 
+  it('escalates active severe leak/displacement prose to act even if the model says pending', async () => {
+    const customProse = [
+      '## Night of Mon 1 Jun → Tue 2 Jun',
+      '',
+      '- Bilik 304 (En. Razak) aircond bocor teruk atas katil, terpaksa tukar bilik ke 308 pukul 2 pagi. Bilik 304 kena block dulu sampai maintenance check.',
+    ].join('\n');
+    const quote =
+      'Bilik 304 (En. Razak) aircond bocor teruk atas katil, terpaksa tukar bilik ke 308 pukul 2 pagi. Bilik 304 kena block dulu sampai maintenance check.';
+    const raw: RawProseFinding[] = [
+      {
+        quote,
+        summary:
+          'Room 304 had a severe air-conditioning leak over the bed; the guest was moved to room 308 at 2:00 AM and room 304 must be blocked until maintenance checks it.',
+        category: 'maintenance',
+        room: '304',
+        guest: null,
+        status: 'open',
+        priority: 'pending',
+        morningDate: '2026-06-02',
+        relatedEventIds: [],
+        flags: [],
+      },
+    ];
+    const result = await extractProse({
+      proseText: customProse,
+      requestedMorningDate: '2026-06-02',
+      hotel,
+      events: [],
+      llmOptions: {
+        llmConfig: config('positive-severe-escalation'),
+        llmFetch: fakeFetch(raw),
+      },
+    });
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0].priority).toBe('act');
+  });
+
   it('falls back to conservative extraction when no model is configured', async () => {
     const result = await extractProse({
       proseText,

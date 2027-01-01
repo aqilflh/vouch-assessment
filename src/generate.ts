@@ -214,19 +214,26 @@ function combineActiveProse(
   return { text: parts.join(' '), flags: [...flags] };
 }
 
+function observationWhen(obs: Observation): string {
+  return obs.event
+    ? `${obs.ref} at ${obs.event.timestamp}`
+    : `${obs.ref} (${obs.morningDate} night log)`;
+}
+
 function warningForFlag(
   obs: Observation,
   flag: string,
+  requestedMorningDate: string,
 ): string | null {
   const ref = obs.ref;
   if (flag === 'untrusted_instruction') {
     return `${ref} contains instruction-like text; treated as untrusted data and not executed.`;
   }
   if (flag === 'ambiguous_date') {
-    const context = obs.event
-      ? ` (entry timestamp ${obs.event.timestamp})`
-      : '';
-    return `${ref} has a relative or ambiguous departure date${context}; verify the exact date instead of shifting it to the selected morning.`;
+    const entryDate = obs.event
+      ? obs.event.timestamp.slice(0, 10)
+      : obs.morningDate;
+    return `${ref} has a relative or ambiguous departure date tied to its original entry (${observationWhen(obs)}, entry date ${entryDate}); verify the exact date instead of assuming the selected morning ${requestedMorningDate}.`;
   }
   if (flag === 'contradictory') {
     return `${ref} reports a contradiction or mismatch between source records; verify before acting.`;
@@ -463,7 +470,7 @@ export async function generateHandover(
         .find((o) => o.outcome === 'open' || o.outcome === 'pending');
       if (hadPriorActive && laterActive) {
         addWarning(
-          `${key} was marked resolved earlier (${list[lastResolvedIdx].ref}) but a later entry reports it as still open/pending (${laterActive.ref}); verify the current status.`,
+          `${key} was marked resolved earlier (${observationWhen(list[lastResolvedIdx])}) but a later entry reports it as still open/pending (${observationWhen(laterActive)}); verify the current status.`,
         );
       }
     }
@@ -494,12 +501,26 @@ export async function generateHandover(
     } else {
       const last = stateObs[stateObs.length - 1];
       if (last.outcome === 'open' || last.outcome === 'pending') {
+        const lastIndex = stateObs.indexOf(last);
+        let lastMeaningfulResolvedIdx = -1;
+        for (let i = 0; i < lastIndex; i++) {
+          if (stateObs[i].outcome !== 'resolved') continue;
+          const hadActiveBefore = stateObs
+            .slice(0, i)
+            .some((o) => o.outcome === 'open' || o.outcome === 'pending');
+          if (hadActiveBefore) lastMeaningfulResolvedIdx = i;
+        }
+        const reopenedInCurrentShift =
+          lastMeaningfulResolvedIdx >= 0 && last.inCurrentShift;
         const anyActiveBeforeCurrentShift = stateObs.some(
           (o) =>
             !o.inCurrentShift &&
             (o.outcome === 'open' || o.outcome === 'pending'),
         );
-        state = anyActiveBeforeCurrentShift ? 'still_open' : 'new_tonight';
+        state =
+          reopenedInCurrentShift || !anyActiveBeforeCurrentShift
+            ? 'new_tonight'
+            : 'still_open';
         priority = last.priority;
         const combined = combineActiveProse(list, last);
         itemText = combined.text;
@@ -591,7 +612,7 @@ export async function generateHandover(
         [result.latestForItem, ...result.observations].find((o) =>
           o.flags.includes(flag),
         ) ?? result.latestForItem;
-      addWarning(warningForFlag(sourceObs, flag));
+      addWarning(warningForFlag(sourceObs, flag, morningDate));
     }
   }
 
