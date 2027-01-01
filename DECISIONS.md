@@ -103,6 +103,13 @@ skipped, how grounding and reconciliation work, and honest limits.
   points on a quiet-shift line remain distinct, all `fyi`/`new_tonight`, with
   empty warnings and zero `act`/`pending`. Regression tests added; 49 tests
   pass locally.
+- Commit 5.9: Case 08 (incomplete data / orphaned resolution): active
+  room-specific complaints/events without a room or room hint are flagged
+  `incomplete`; deterministic prose flags cover "no prior log", "not mapped",
+  "connection dropped", "before they gave room number/name"; orphaned resolved
+  tickets with no prior history remain `new_tonight`/`fyi` (not
+  `newly_resolved`); no room/guest is invented. Regression test added; 50 tests
+  pass locally.
 
 ## Prose extraction and grounding details (Commit 2)
 

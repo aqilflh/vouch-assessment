@@ -18,7 +18,12 @@ import {
   type ProseResult,
   type RawProseFinding,
 } from './prose.js';
-import { effectiveRoom, slug, threadKeyForEvent } from './matching.js';
+import {
+  effectiveRoom,
+  extractRoomHint,
+  slug,
+  threadKeyForEvent,
+} from './matching.js';
 import type {
   FrontDeskEvent,
   HandoverItem,
@@ -138,6 +143,20 @@ function eventFlags(event: FrontDeskEvent, outcome: ObservationStatus): string[]
     )
   ) {
     flags.add('incomplete');
+  }
+  if (outcome !== 'resolved' && outcome !== 'info') {
+    const desc = event.description.toLowerCase();
+    const roomKnown =
+      Boolean(event.room && event.room.trim()) ||
+      extractRoomHint(event.description) !== null;
+    if (
+      !roomKnown &&
+      /aircon|air con|noise|noisy|shower|toilet|leak|safe|door|lock|wifi|wi-fi|\btv\b|heater|air-?cond|drain/.test(
+        desc,
+      )
+    ) {
+      flags.add('incomplete');
+    }
   }
   return [...flags];
 }

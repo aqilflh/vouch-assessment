@@ -337,7 +337,7 @@ function deterministicFlags(quote: string): string[] {
   }
   if (/\bassum(?:e|ed|es|ing)\b/i.test(quote)) flags.push('assumption');
   if (
-    /\b(?:couldn't|could not|can't|can not|cannot)\s+(?:catch|verify|confirm|reach|find)\b|\bnot sure\b|\bunknown room\b/i.test(
+    /\b(?:couldn't|could not|can't|can not|cannot)\s+(?:catch|verify|confirm|reach|find|trace)\b|\bnot sure\b|\bunknown room\b|\bnot mapped\b|isn't mapped|no prior log|before they gave|connection dropped|connection was cut|room number or name/i.test(
       quote,
     )
   ) {
@@ -591,7 +591,7 @@ const llmCache = new Map<string, Record<string, unknown>[]>();
 
 // Bump this whenever the extraction prompt or validation contract changes so
 // stale model outputs are never reused.
-const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v8';
+const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v9';
 
 function cacheKey(
   section: ProseSection,

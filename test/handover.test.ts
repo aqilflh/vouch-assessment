@@ -633,6 +633,118 @@ describe('handover reconciliation — positive cases', () => {
     expect(res.items[0].state).toBe('new_tonight');
   });
 
+  it('flags incomplete room-less complaints and keeps orphaned resolutions as fyi/new_tonight without inventing rooms', async () => {
+    const customProse = [
+      '## Night of Sat 6 Jun → Sun 7 Jun',
+      '',
+      "- VIP guest called down around 02:30 saying their room safe is jammed with medication inside, but connection dropped before they gave their room number or name. Checked call log — came from an internal extension that isn't mapped in PMS.",
+      '- Also someone mentioned at shift start that the basement pump issue was fixed, though no prior log exists for it.',
+    ].join('\n');
+    const q1 =
+      'VIP guest called down around 02:30 saying their room safe is jammed with medication inside, but connection dropped before they gave their room number or name.';
+    const q2 =
+      "Checked call log — came from an internal extension that isn't mapped in PMS.";
+    const q3 =
+      'Also someone mentioned at shift start that the basement pump issue was fixed, though no prior log exists for it.';
+    const res = await generateHandover(
+      {
+        hotel,
+        morningDate: '2026-06-07',
+        proseText: customProse,
+        events: [
+          {
+            id: 'evt_inc_01',
+            timestamp: '2026-06-07T03:10:00+08:00',
+            type: 'complaint',
+            room: null,
+            guest: null,
+            description: 'Guest complained aircon noisy, promised follow-up.',
+            status: 'unresolved',
+          },
+          {
+            id: 'evt_inc_02',
+            timestamp: '2026-06-07T04:00:00+08:00',
+            type: 'maintenance',
+            room: '409',
+            guest: null,
+            description: 'Closed ticket #9981 — shower drainage cleared.',
+            status: 'resolved',
+          },
+        ],
+      },
+      {
+        mockProseFindings: [
+          {
+            quote: q1,
+            summary:
+              'A VIP guest called around 02:30 saying their room safe was jammed with medication inside; the connection dropped before they gave a room number or name.',
+            category: 'guest_safety',
+            room: null,
+            guest: null,
+            status: 'pending',
+            priority: 'pending',
+            morningDate: '2026-06-07',
+            relatedEventIds: [],
+            flags: [],
+          },
+          {
+            quote: q2,
+            summary:
+              'The call log showed an internal extension not mapped in the PMS.',
+            category: 'guest_safety',
+            room: null,
+            guest: null,
+            status: 'pending',
+            priority: 'pending',
+            morningDate: '2026-06-07',
+            relatedEventIds: [],
+            flags: [],
+          },
+          {
+            quote: q3,
+            summary:
+              'Someone mentioned at shift start that a basement pump issue was fixed, though no prior log exists for it.',
+            category: 'maintenance',
+            room: null,
+            guest: null,
+            status: 'info',
+            priority: 'fyi',
+            morningDate: '2026-06-07',
+            relatedEventIds: [],
+            flags: [],
+          },
+        ],
+      },
+    );
+
+    const ac = res.items.find((i) => i.refs.includes('evt_inc_01'))!;
+    expect(ac.text).not.toMatch(/room\s+\d+/i);
+    expect(ac.flags).toContain('incomplete');
+    expect(ac.priority).toBe('pending');
+    expect(res.warnings.some((w) => w.includes('evt_inc_01') && w.includes('incomplete'))).toBe(true);
+
+    const orphan = res.items.find((i) => i.refs.includes('evt_inc_02'))!;
+    expect(orphan.state).toBe('new_tonight');
+    expect(orphan.priority).toBe('fyi');
+    expect(orphan.refs).toEqual(['evt_inc_02']);
+
+    const vip = res.items.find((i) => i.refs.includes('prose_1'))!;
+    expect(vip.text).not.toMatch(/room\s+\d+/i);
+    expect(vip.flags).toContain('incomplete');
+    expect(vip.refs).toEqual(expect.arrayContaining(['prose_1', 'prose_2']));
+    expect(
+      res.warnings.some(
+        (w) => (w.includes('prose_1') || w.includes('prose_2')) && /incomplete/.test(w),
+      ),
+    ).toBe(true);
+
+    const pump = res.items.find((i) => i.refs.includes('prose_3'))!;
+    expect(pump.state).toBe('new_tonight');
+    expect(pump.priority).toBe('fyi');
+    expect(pump.flags).toContain('incomplete');
+    expect(res.warnings.some((w) => w.includes('prose_3') && /incomplete/.test(w))).toBe(true);
+  });
+
   it('repeat requests keep supported facts, actions, ordering and sources stable', async () => {
     const first = await generateFor('2026-05-30');
     const second = await generateFor('2026-05-30');
