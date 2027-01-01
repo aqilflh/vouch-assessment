@@ -5,7 +5,12 @@ import {
   isValidDateString,
   parseTimezoneOffset,
 } from './time.js';
-import { extractRoomHint, suggestRelatedEvents } from './matching.js';
+import {
+  extractRoomHint,
+  inferCategoryFromQuote,
+  isPlausibleRelatedEvent,
+  suggestRelatedEvents,
+} from './matching.js';
 
 export interface LlmConfig {
   baseUrl: string;
@@ -394,7 +399,7 @@ function validateRawFinding(
     }
   }
 
-  const category = normalizeCategory(raw.category);
+  const category = inferCategoryFromQuote(quoteRaw) ?? normalizeCategory(raw.category);
   let status = normalizeStatus(raw.status);
   let priority = normalizePriority(raw.priority, status);
 
@@ -413,13 +418,18 @@ function validateRawFinding(
       : null;
 
   const validEventIds = new Set(sectionEvents.map((e) => e.id));
+  const eventById = new Map(sectionEvents.map((e) => [e.id, e]));
   let relatedEventIds: string[] = [];
   if (Array.isArray(raw.relatedEventIds)) {
     relatedEventIds = [
       ...new Set(
         raw.relatedEventIds
           .filter((v): v is string => typeof v === 'string')
-          .filter((id) => validEventIds.has(id)),
+          .filter((id) => validEventIds.has(id))
+          .filter((id) => {
+            const ev = eventById.get(id);
+            return ev ? isPlausibleRelatedEvent(quoteRaw, category, room, ev) : false;
+          }),
       ),
     ];
   }
@@ -447,6 +457,15 @@ function validateRawFinding(
     status = 'pending';
     priority = 'pending';
     summary = `Unverified entry (do not treat as resolved): ${quoteRaw}`;
+  } else if (
+    status !== 'resolved' &&
+    /daytime|during the day|for awareness|fyi only|no action (?:needed|required)|not urgent/i.test(
+      quoteRaw,
+    )
+  ) {
+    // Pure daytime/awareness notes are FYI on the night they are logged, not carried open forever.
+    status = 'info';
+    priority = 'fyi';
   } else if (status === 'resolved' || status === 'info') {
     priority = 'fyi';
   }
@@ -546,7 +565,7 @@ const llmCache = new Map<string, Record<string, unknown>[]>();
 
 // Bump this whenever the extraction prompt or validation contract changes so
 // stale model outputs are never reused.
-const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v3';
+const PROSE_PROMPT_CACHE_VERSION = 'prose-extraction-v4';
 
 function cacheKey(
   section: ProseSection,

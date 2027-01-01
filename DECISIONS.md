@@ -45,6 +45,15 @@ skipped, how grounding and reconciliation work, and honest limits.
   HTML/script source text (no DOM injection), retry after handover 500, retry
   after feed 503, and empty-with-warning state; 42 tests pass locally and both
   server + web production builds succeed.
+- Commit 5.1: live-LLM smoke test locally exposed three model drift issues
+  (wrong thread link to an old noise complaint, wrong safe category, and a
+  daytime coffee-machine note carried as an open item). Fixed with an
+  implausible-related-event rejector, deterministic category inference from
+  strong source keywords, and a daytime/awareness → `info`/`fyi` guard. Added
+  `HOW-TO-RUN.md` covering local setup, LLM env configuration, UI usage, curl
+  examples, response/error contracts, logs, tests and troubleshooting.
+  43 tests pass locally; live local LLM run verified mornings 28–30 with
+  `proseMode: llm` and corrected thread/state output.
 
 ## Prose extraction and grounding details (Commit 2)
 
@@ -70,6 +79,14 @@ skipped, how grounding and reconciliation work, and honest limits.
   contradictory, the server forces status/priority `pending` and replaces the
   summary with a neutral verbatim wrapper; instruction-like entries are forced
   `pending` and wrapped as untrusted, never marked resolved or `act`.
+- Model-suggested `relatedEventIds` are accepted only when plausible (room
+  match plus category/topic support, or family + topic overlap); otherwise the
+  deterministic matcher decides. Strong source keywords override model
+  category labels (safe/保险箱 → guest safety, aircon → maintenance, leak →
+  facilities, no-show, passport/scanner, wifi, coffee machine, breakfast,
+  unwell, door-ajar/in-house discrepancy, deposit issue, early checkout, late
+  check-in). Daytime/awareness-only notes are classified `info`/`fyi` so they
+  are not carried as open items on later mornings.
 - If the model call fails or no model is configured, a conservative keyword
   fallback extracts entries verbatim (never translating), flags them with
   `fallback_verbatim`, and warns that nuanced/non-English entries may need

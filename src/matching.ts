@@ -93,6 +93,62 @@ export function threadKeyForEvent(event: FrontDeskEvent): string {
   return `${type}:${room}:${id}`;
 }
 
+export function inferCategoryFromQuote(quote: string): string | null {
+  const q = quote.toLowerCase();
+  if (/保险箱|\bsafe\b/.test(q) && /passport|cash|lock|open|open|打不开|密码|现金|护照/.test(q)) {
+    return 'guest_safety';
+  }
+  if (/aircon|air con|compressor/.test(q)) return 'maintenance';
+  if (/leak|wet floor|\bbucket\b|carpet/.test(q)) return 'facilities';
+  if (/no-?show|guaranteed booking/.test(q)) return 'no_show';
+  if (/passport|scanner|immigration/.test(q)) return 'compliance';
+  if (/wifi|wi-fi/.test(q)) return 'amenity';
+  if (/coffee machine/.test(q)) return 'amenity';
+  if (/breakfast|kitchen/.test(q)) return 'complaint';
+  if (/unwell|medication|ambulance/.test(q)) return 'incident';
+  if (/door ajar|bed (?:clearly )?not slept|in-?house/.test(q) && /\b\d{3}\b/.test(q)) {
+    return 'check_in_issue';
+  }
+  if (
+    /deposit/.test(q) &&
+    /deposit (?:issue|not|unpaid|refund|declined)|no deposit|deposit.*(?:still|missing|outstanding|unsettled|never)|押金/.test(q)
+  ) {
+    return 'deposit_issue';
+  }
+  if (/early checkout|leaving \d|refund|invoice/.test(q)) return 'early_checkout_request';
+  if (/late check-?in|checked in/.test(q)) return 'check_in';
+  return null;
+}
+
+export function isPlausibleRelatedEvent(
+  quote: string,
+  category: string,
+  room: string | null,
+  event: FrontDeskEvent,
+): boolean {
+  const evRoom = effectiveRoom(event);
+  if (room && evRoom && room !== evRoom) return false;
+  const roomMatch = Boolean(room && evRoom && room === evRoom);
+  const familyMatch = categoryFamilyMatch(category, event.type);
+  const quoteTokens = significantTokens(quote);
+  const evTokens = significantTokens(`${event.type} ${event.description}`);
+  const keywordOverlap = overlap(quoteTokens, evTokens);
+  const descLower = event.description.toLowerCase();
+  const quoteLower = quote.toLowerCase();
+  const strongTopic =
+    (/aircon|air con|compressor/.test(quoteLower) &&
+      /aircon|air con|compressor/.test(descLower)) ||
+    (/leak|wet floor|carpet/.test(quoteLower) && /leak|wet floor/.test(descLower)) ||
+    (/no-?show|guaranteed booking/.test(quoteLower) &&
+      /no-?show|guaranteed booking/.test(descLower)) ||
+    (/deposit/.test(quoteLower) && /deposit/.test(descLower)) ||
+    (/passport|scanner|immigration/.test(quoteLower) &&
+      /passport|scanner|immigration/.test(descLower));
+  const topicMatch = keywordOverlap > 0 || strongTopic;
+  if (roomMatch) return familyMatch || topicMatch;
+  return familyMatch && topicMatch;
+}
+
 export function categoryFamilyMatch(
   proseCategory: string,
   eventType: string,

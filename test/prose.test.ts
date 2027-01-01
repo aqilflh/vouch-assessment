@@ -362,6 +362,72 @@ describe('prose extraction — negative cases', () => {
     expect(result.warnings.join(' ')).toMatch(/no usable findings/i);
   });
 
+  it('rejects implausible model-suggested thread links and applies deterministic category/status guards', async () => {
+    const qWifi = lineQuote('wifi kept dropping');
+    const qSafe = lineQuote('208 房');
+    const qCoffee = "Coffee machine in the back is acting up too but that's a daytime problem.";
+    const raw: RawProseFinding[] = [
+      {
+        quote: qWifi,
+        summary: 'Caller from an unknown room reported wifi dropping; relief staff assumed it sorted itself out.',
+        category: 'complaint',
+        room: null,
+        guest: null,
+        status: 'pending',
+        priority: 'pending',
+        morningDate: '2026-05-28',
+        relatedEventIds: ['evt_0004'], // old noise complaint: must be rejected
+        flags: ['incomplete', 'assumption'],
+      },
+      {
+        quote: qSafe,
+        summary: 'Room 208 safe is locked with passport and cash; urgent opening needed.',
+        category: 'maintenance', // wrong model label: deterministic safe rule wins
+        room: '208',
+        guest: null,
+        status: 'open',
+        priority: 'act',
+        morningDate: '2026-05-28',
+        relatedEventIds: [],
+        flags: [],
+      },
+      {
+        quote: qCoffee,
+        summary: 'Coffee machine acting up; daytime issue.',
+        category: 'maintenance',
+        room: null,
+        guest: null,
+        status: 'open', // model wrongly left it open: daytime rule makes it info/fyi
+        priority: 'fyi',
+        morningDate: '2026-05-28',
+        relatedEventIds: [],
+        flags: [],
+      },
+    ];
+    const result = await extractProse({
+      proseText,
+      requestedMorningDate: '2026-05-30',
+      hotel,
+      events: sampleEvents,
+      llmOptions: {
+        llmConfig: config('guards-related-category-daytime'),
+        llmFetch: fakeFetch(raw),
+      },
+    });
+    const wifi = result.findings.find((f) => f.quote === qWifi)!;
+    expect(wifi.category).toBe('amenity');
+    expect(wifi.relatedEventIds).toEqual([]);
+
+    const safe = result.findings.find((f) => f.quote === qSafe)!;
+    expect(safe.category).toBe('guest_safety');
+    expect(safe.priority).toBe('act');
+
+    const coffee = result.findings.find((f) => f.quote === qCoffee)!;
+    expect(coffee.category).toBe('amenity');
+    expect(coffee.status).toBe('info');
+    expect(coffee.priority).toBe('fyi');
+  });
+
   it('falls back and warns when the LLM call fails', async () => {
     const result = await extractProse({
       proseText,
