@@ -102,6 +102,7 @@ export function inferCategoryFromQuote(quote: string): string | null {
   if (/leak|wet floor|\bbucket\b|carpet/.test(q)) return 'facilities';
   if (/no-?show|guaranteed booking/.test(q)) return 'no_show';
   if (/passport|scanner|immigration/.test(q)) return 'compliance';
+  if (/keycard|key card/.test(q)) return 'lost_keycard';
   if (/wifi|wi-fi/.test(q)) return 'amenity';
   if (/coffee machine/.test(q)) return 'amenity';
   if (/breakfast|kitchen/.test(q)) return 'complaint';

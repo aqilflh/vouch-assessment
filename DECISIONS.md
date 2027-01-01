@@ -57,8 +57,16 @@ skipped, how grounding and reconciliation work, and honest limits.
 - Commit 5.2: `HOW-TO-RUN.md` clarified that `/api/sample` returns `mornings`
   (plural array for the UI) while `POST /handover` requires `morningDate`
   (singular string), documented the resulting 400 error, and replaced the
-  PowerShell curl example with a quote-safe file-based/`Invoke-RestMethod`
+  old PowerShell curl example with a quote-safe file-based/`Invoke-RestMethod`
   approach.
+- Commit 5.3: external recruiter-style Case 03 (multilingual relief log)
+  exposed a UI/readability issue: two active prose findings from the same
+  night/bullet merged into one thread, and only the last summary was shown as
+  item text (earlier leak/move details were visible only in refs). Fixed:
+  combine active prose summaries in the same thread + same night into the item
+  text, merge their flags for warnings; strengthened prompt to translate
+  embedded Chinese/Latin text and times fully; added keycard category
+  inference. Regression test added; 44 tests pass locally.
 
 ## Prose extraction and grounding details (Commit 2)
 

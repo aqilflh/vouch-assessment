@@ -365,6 +365,53 @@ describe('handover reconciliation — positive cases', () => {
     expect(res.items.some((i) => i.threadKey === 'incident:301:mei-lin-chua')).toBe(false);
   });
 
+  it('combines multiple active prose findings from the same night in one thread', async () => {
+    const customProse = [
+      '## Night of Mon 1 Jun → Tue 2 Jun',
+      '',
+      '- Bilik 304 (En. Razak) aircond bocor teruk atas katil, terpaksa tukar bilik ke 308 pukul 2 pagi. Bilik 304 kena block dulu sampai maintenance check.',
+    ].join('\n');
+    const q1 = 'Bilik 304 (En. Razak) aircond bocor teruk atas katil, terpaksa tukar bilik ke 308 pukul 2 pagi.';
+    const q2 = 'Bilik 304 kena block dulu sampai maintenance check.';
+    const res = await generateHandover(
+      { hotel, events: [], proseText: customProse, morningDate: '2026-06-02' },
+      {
+        mockProseFindings: [
+          {
+            quote: q1,
+            summary: 'Room 304 aircon leaked badly onto the bed; guest moved to room 308 at 2am.',
+            category: 'maintenance',
+            room: '304',
+            guest: null,
+            status: 'open',
+            priority: 'pending',
+            morningDate: '2026-06-02',
+            relatedEventIds: [],
+            flags: [],
+          },
+          {
+            quote: q2,
+            summary: 'Room 304 is blocked until maintenance checks it.',
+            category: 'maintenance',
+            room: '304',
+            guest: null,
+            status: 'open',
+            priority: 'pending',
+            morningDate: '2026-06-02',
+            relatedEventIds: [],
+            flags: [],
+          },
+        ],
+      },
+    );
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0].threadKey).toBe('maintenance:304');
+    expect(res.items[0].text).toContain('leaked badly');
+    expect(res.items[0].text).toContain('blocked until maintenance');
+    expect(res.items[0].refs).toEqual(['prose_1', 'prose_2']);
+    expect(res.items[0].state).toBe('new_tonight');
+  });
+
   it('repeat requests keep supported facts, actions, ordering and sources stable', async () => {
     const first = await generateFor('2026-05-30');
     const second = await generateFor('2026-05-30');

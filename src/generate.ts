@@ -180,6 +180,38 @@ function buildThreadKeyForFinding(
   return `${finding.category}:${finding.id}`;
 }
 
+/**
+ * When one night's bullet is split into multiple active prose findings that
+ * land in the same thread (e.g. a leak/move followed by "block the room"),
+ * keep all of those summaries in the item text instead of losing earlier
+ * details to the last finding.
+ */
+function combineActiveProse(
+  stateObs: Observation[],
+  last: Observation,
+): { text: string; flags: string[] } {
+  const flags = new Set(last.flags);
+  if (!last.isProse) return { text: last.itemText, flags: [...flags] };
+  const sameNight = stateObs.filter(
+    (o) =>
+      o.isProse &&
+      (o.outcome === 'open' || o.outcome === 'pending') &&
+      o.morningDate === last.morningDate,
+  );
+  if (sameNight.length <= 1) return { text: last.itemText, flags: [...flags] };
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  for (const obs of sameNight) {
+    const text = obs.itemText.trim();
+    if (text && !seen.has(text)) {
+      seen.add(text);
+      parts.push(text);
+    }
+    for (const flag of obs.flags) flags.add(flag);
+  }
+  return { text: parts.join(' '), flags: [...flags] };
+}
+
 function warningForFlag(
   obs: Observation,
   flag: string,
@@ -395,6 +427,7 @@ export async function generateHandover(
     let priority: Priority;
     let itemText: string;
     let latestForItem: Observation;
+    let itemFlags: string[] = [];
     let include = true;
 
     if (stateObs.length === 0) {
@@ -422,7 +455,9 @@ export async function generateHandover(
         );
         state = anyActiveBeforeCurrentShift ? 'still_open' : 'new_tonight';
         priority = last.priority;
-        itemText = last.itemText;
+        const combined = combineActiveProse(stateObs, last);
+        itemText = combined.text;
+        itemFlags = combined.flags;
         latestForItem = last;
       } else {
         // Closed thread: last significant outcome is resolved.
@@ -462,7 +497,7 @@ export async function generateHandover(
       priority,
       itemText,
       latestForItem,
-      flags: [...new Set(latestForItem.flags)],
+      flags: itemFlags.length > 0 ? itemFlags : [...new Set(latestForItem.flags)],
       refs: list.map((o) => o.ref),
     });
     // Keep TS aware that latestOverall is intentionally available for metadata.
@@ -506,7 +541,11 @@ export async function generateHandover(
     }
 
     for (const flag of result.flags) {
-      addWarning(warningForFlag(result.latestForItem, flag));
+      const sourceObs =
+        [result.latestForItem, ...result.observations].find((o) =>
+          o.flags.includes(flag),
+        ) ?? result.latestForItem;
+      addWarning(warningForFlag(sourceObs, flag));
     }
   }
 
