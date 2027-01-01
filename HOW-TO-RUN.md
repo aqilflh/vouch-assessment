@@ -4,6 +4,28 @@ This guide covers running the service locally (server + React browser view),
 testing it, using the JSON API with `curl`, and understanding the response and
 failure modes. For product/design decisions and limits, see `DECISIONS.md`.
 
+## Live deployment
+
+- Browser view: **https://hotels.aqilmfalah.com/**
+- API base: **https://hotels.aqilmfalah.com/** (`/handover`, `/healthz`,
+  `/api/sample`)
+- HTTP requests redirect to HTTPS (301). The backend listens only on
+  localhost behind nginx; the service is a restart-enabled systemd unit with
+  LLM credentials loaded from an environment file outside the repo.
+
+```bash
+curl -s https://hotels.aqilmfalah.com/healthz
+# {"status":"ok"}
+
+# same body-building step as below, then POST to the live endpoint:
+curl -sS -X POST https://hotels.aqilmfalah.com/handover \
+  -H 'content-type: application/json' \
+  --data-binary @/tmp/vouch-handover.json
+```
+
+The browser view uses the same host and backend (`/api/sample` → `POST
+/handover`).
+
 ## Requirements
 
 - Node.js 22+ (tested on Node 24.17.0) and npm.

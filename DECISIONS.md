@@ -115,6 +115,13 @@ skipped, how grounding and reconciliation work, and honest limits.
   severity regex), so Room 212 balcony lock remains `still_open`/`act` on
   morning 10 alongside Room 303 compliance; fallback treats "approved" routine
   notes as resolved/fyi. Regression test added; 51 tests pass locally.
+- Block 6 (deploy): built on server, systemd service `vouch-handover`
+  (enabled/active, localhost:8795) behind nginx + Let's Encrypt HTTPS for
+  `hotels.aqilmfalah.com` with HTTP→HTTPS redirect. Live `curl` verified:
+  `/healthz` 200, `/` 200 HTML, `/api/sample` 26 events / 5 mornings,
+  `POST /handover` morning 29 → `proseMode: llm`, 12 items, counts 1/9/2;
+  morning 30 → `proseMode: llm`, 17 items, counts 3/9/5; every ref grounded.
+  `README.md` added and `HOW-TO-RUN.md` updated with live URL + curl.
 
 ## Prose extraction and grounding details (Commit 2)
 
@@ -188,9 +195,11 @@ grounded, action-first morning handover for a chosen `morningDate`.
   special-case sample IDs, hotel names, room numbers, or dates.
 - **Frontend**: React + Vite per Vouch's usual stack; served as static assets by
   the Fastify backend. Source text is rendered as text nodes, never as HTML.
-- **Deployment**: personal VPS behind nginx with HTTPS for
-  `hotels.aqilmfalah.com`, running in Docker (no host Node install needed).
-  Secrets live outside the repo; `.llm-credentials` stays on the server.
+- **Deployment**: personal VPS running a systemd service (`vouch-handover`)
+  behind nginx reverse proxy with Let's Encrypt HTTPS for
+  `hotels.aqilmfalah.com`; the build uses the existing host Node runtime and
+  the app listens on `127.0.0.1:8795`. Secrets live outside the repo;
+  `.llm-credentials` is read by systemd as an environment file.
 
 ## Reconciliation across nights (approach)
 
@@ -304,9 +313,133 @@ Concrete rules implemented in Commit 3:
   (`npm run build`) type-checks both server and web and emits static assets to
   `public/`.
 
+## Deployment (Block 6)
+
+- **Browser URL:** https://hotels.aqilmfalah.com/
+- **API URL:** https://hotels.aqilmfalah.com/handover (plus `/healthz`,
+  `/api/sample`)
+- HTTP → HTTPS redirect enabled (301); TLS via certbot for
+  `hotels.aqilmfalah.com`; service enabled/active (`vouch-handover`), nginx
+  proxy timeout 180s for cold LLM calls.
+- Live verification after deploy:
+  - `GET /healthz` → 200 `{"status":"ok"}`;
+  - `GET /` → 200 HTML; `GET /api/sample` → 26 events, mornings 26–30 May;
+  - `POST /handover` morning 29 → 200, `proseMode: llm`, counts act 1 /
+    pending 9 / fyi 2, 12 items, every ref resolved in sources;
+  - `POST /handover` morning 30 → 200, `proseMode: llm`, counts act 3 /
+    pending 9 / fyi 5, 17 items, every ref resolved in sources.
+- **Sample curl against live deployment:**
+  ```bash
+  node -e '
+  const fs = require("fs");
+  const d = JSON.parse(fs.readFileSync("data/events.json", "utf8"));
+  const proseText = fs.readFileSync("data/night-logs.md", "utf8");
+  process.stdout.write(JSON.stringify({
+    hotel: d.hotel, events: d.events, proseText, morningDate: "2026-05-30"
+  }));
+  ' > /tmp/vouch-handover.json
+  curl -sS -X POST https://hotels.aqilmfalah.com/handover \
+    -H 'content-type: application/json' \
+    --data-binary @/tmp/vouch-handover.json
+  ```
+
+## What was built and deliberately skipped (and why)
+
+**Built:** dual-format ingestion (structured events + date-aware prose sections),
+deterministic thread reconciliation across nights with four states, action-first
+priority ordering, verbatim source map + evidence refs, incomplete/contradictory/
+ambiguous/injection warnings, strict 4xx validation and non-success 5xx failure
+handling, structured pino logs, strict quote-grounded LLM prose extraction with
+safety overrides + deterministic fallback, in-process cache, health/sample
+endpoints, React browser view with loading/error/retry and safe source
+rendering, 51 tests, local + deployed docs.
+
+**Deliberately skipped within the 2-hour slice:**
+- **Persistence/database**: the request already carries the history, so the
+  service is stateless; no accounts, audit trail or cross-request storage.
+- **Auth/rate limiting**: not required by the brief for this exercise; kept
+  behind localhost-bound service + nginx. A production rollout should add
+  authentication and per-hotel limits.
+- **File upload / editable feed UI**: the browser view uses `/api/sample` and
+  morning selection; unseen payloads are exercised through the JSON API. The
+  brief asks for a small browser view, not an ingestion console.
+- **Full LLM-generated narrative**: generation/reconciliation/priority remain
+  deterministic to protect grounding and repeat consistency; the model only
+  extracts quote-validated prose findings.
+- **Translation without a model**: the fallback preserves source-language
+  verbatim excerpts and warns rather than inventing a translation.
+- **Volume/load testing and visual polish**: explicitly deprioritized by the
+  brief; correctness, grounding and failure behavior came first.
+- **Multi-language UI**: UI labels are English; source excerpts stay verbatim.
+
+## Where AI helped most — and one AI claim/code change verified
+
+AI helped most by (a) stress-testing the design against adversarial/recruiter
+cases (timezone boundaries, multilingual prose, contradictions, relative dates,
+prompt injection/XSS, orphaned resolutions, zombie issues), and (b) quickly
+turning findings into guardrails and regression tests.
+
+**Verified example (found and corrected in commit `5e429a5`):** the
+numeric-grounding guard was introduced to stop the model hallucinating amounts
+or rooms (`summary` numbers must appear in the verbatim quote). It was verified
+against live Case 03 (Malay/Singlish/Mandarin relief log) with `curl`/Node
+`fetch` and `npm test`. The check revealed the guard was too strict for
+translated clock times: `7 点半` → `7:30` and `2 pagi` → `2:00 AM` introduced
+digits `30`/`00` absent verbatim, so findings 115 and 304 were dropped
+(“Dropped 2 prose findings whose summary introduced numbers…”). The code was
+corrected to ignore clock-time digits while still checking amounts/rooms/dates,
+a positive regression test was added, and the live retest returned all 5 items
+with `7:30`, `7:00` and combined room-304 details. Verification command:
+`npm test` (45/45 pass at that commit; later 51/51) and live POST retest.
+Similarly, Case 03 live test exposed that one bullet split into two findings
+lost the leak/move detail; fixed in commit `ee72763` with a regression test
+(46/46) and verified live (1 combined item).
+
+## What I would do in hours 3–6
+
+1. Add an evaluation suite of golden multi-night cases with expected
+   facts/actions, and a live model run against it per commit.
+2. Add staleness/aging warnings and deadline computations (e.g. 48-hour
+   passport deadlines from check-in timestamps), plus explicit “orphaned
+   resolution” notes in item metadata.
+3. Harden multi-hotel operation: request authentication, per-hotel rate limits,
+   idempotency, metrics/alerts on fallback rate, LLM latency and dropped
+   findings, and structured log correlation across requests.
+4. Improve prose robustness: compare two extraction passes/model fallback,
+   handle more languages/time expressions, and validate summary semantics
+   beyond numbers; keep deterministic reconciliation authoritative.
+5. Expand the browser view with per-hotel sample loading, copyable evidence,
+   keyboard/accessibility polish, and operational dashboards using the JSON API.
+6. Add Docker/systemd deployment docs + CI (lint, typecheck, tests, build) and
+   preview environments; add CSP headers and server-side request-size limits.
+
+## One thing that surprised me
+
+How much the LLM’s output shape drifted even at temperature 0: one prose bullet
+could be split into 2–4 findings, merged into unrelated threads, or translated
+into awkward mixed-language fragments. The deterministic reconciliation and
+source-line grouping had to be designed around model inconsistency, not just
+around messy input. Equally surprising: the most dangerous bug in the pipeline
+was not the model inventing facts, but our own numeric guard rejecting
+legitimate translated clock times.
+
 ## Known limits / unfinished work
 
-- Prose generalization outside the sample and fallback quality will be
-  documented as we test.
-- Full section (hours 3–6, AI-assisted verification example, surprise) to be
-  completed before submission.
+- Prose extraction quality depends on the configured LLM; when unavailable or
+  failing, the conservative keyword fallback preserves verbatim excerpts but
+  may not translate non-English logs or split semantics perfectly. It warns
+  explicitly.
+- Live LLM calls can take ~15–40s cold; repeats are cached in-process by a
+  full-context SHA-256 key. Cache is lost on restart and does not coordinate
+  across instances.
+- Structured events with unknown statuses/types are treated conservatively as
+  active/other with notes rather than rejected; event schemas seen in unseen
+  inputs may need additional type-specific heuristics.
+- Timezone support is fixed UTC offsets (e.g. `+08:00`), matching the brief’s
+  input format; IANA DST zone names are not supported.
+- No auth/rate limiting/persistence (see skipped list). The deployed service is
+  a public demo endpoint per the brief’s `curl` requirement.
+- The browser view intentionally uses bundled sample data via `/api/sample`;
+  arbitrary unseen input is exercised via the JSON API, not file upload.
+- One AI conversation export is to be submitted separately by the candidate
+  (not committed here).
