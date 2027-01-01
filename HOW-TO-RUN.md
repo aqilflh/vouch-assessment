@@ -162,6 +162,12 @@ Body:
 Use the event objects from `data/events.json` and the contents of
 `data/night-logs.md` as `proseText` for the sample request.
 
+> **Do not paste the whole `GET /api/sample` response into `POST /handover`.**
+> `/api/sample` returns `"mornings": ["2026-05-28", ...]` (plural array) for
+> the UI dropdown. `POST /handover` requires `"morningDate": "2026-05-30"`
+> (singular string). Sending `mornings` instead produces
+> `400 invalid_request` with `path: "morningDate", message: "... received undefined"`.
+
 #### Curl example (bash/Linux/macOS) using the sample data
 
 ```bash
@@ -189,19 +195,49 @@ morning are used; later events are excluded and counted in
 
 #### Curl example (Windows PowerShell)
 
+PowerShell can mangle embedded double quotes when a JSON string is passed
+directly to `curl.exe --data-binary $body`. Write the body to a UTF-8 file
+first, then send the file:
+
 ```powershell
-$data = Get-Content data/events.json -Raw | ConvertFrom-Json
-$prose = Get-Content data/night-logs.md -Raw
+$data = Get-Content data/events.json -Raw -Encoding UTF8 | ConvertFrom-Json
+$prose = Get-Content data/night-logs.md -Raw -Encoding UTF8
 $body = @{
   hotel = $data.hotel
-  events = $data.events
+  events = @($data.events)
   proseText = $prose
   morningDate = '2026-05-30'
 } | ConvertTo-Json -Depth 10
+
+$bodyFile = Join-Path $env:TEMP 'vouch-handover.json'
+[System.IO.File]::WriteAllText($bodyFile, $body, [System.Text.UTF8Encoding]::new($false))
+# sanity check: the body must contain the key "morningDate"
+Select-String -Path $bodyFile -Pattern '"morningDate"' | Out-Null
+
 curl.exe -s -X POST http://127.0.0.1:8099/handover `
-  -H "content-type: application/json" `
-  --data-binary $body
+  -H "content-type: application/json; charset=utf-8" `
+  --data-binary "@$bodyFile"
 ```
+
+Alternative using `Invoke-RestMethod` (no curl quoting issues):
+
+```powershell
+$body = @{ hotel = $data.hotel; events = @($data.events); proseText = $prose; morningDate = '2026-05-30' } | ConvertTo-Json -Depth 10
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8099/handover `
+  -ContentType 'application/json; charset=utf-8' `
+  -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+```
+
+Example error if the body is missing the exact required key (`morningDate` is
+case-sensitive and required):
+
+```json
+{"error":"invalid_request","issues":[{"path":"morningDate","message":"Invalid input: expected string, received undefined"}]}
+```
+
+That comes from the request body, not the sample data — verify the JSON body
+contains `"morningDate": "YYYY-MM-DD"`. A missing `Content-Type: application/json`
+or an invalid/missing body returns 4xx as well.
 
 #### Empty feed example
 
@@ -347,5 +383,11 @@ the affected item's `refs`/`sources`.
 - **Handover has warnings about dropped prose findings** — the model returned a
   non-verbatim quote or invented numbers; guardrails dropped them rather than
   serving unsupported facts.
+- **`400 invalid_request` with `path: "morningDate"`** — the JSON body lacked
+  the exact required key `morningDate` (case-sensitive) or it was not a valid
+  `YYYY-MM-DD`. The most common cause is pasting the `GET /api/sample` response
+  (which has `mornings`, plural array) into `POST /handover`; replace it with
+  `"morningDate": "2026-05-30"`. If building inline JSON in PowerShell, use the
+  file-based example above because quote-stripping can corrupt the body.
 - **`Couldn’t generate the handover` in UI** — non-2xx from `POST /handover`;
   use the error text/status and server log (`handover.failed`) to diagnose.

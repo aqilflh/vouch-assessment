@@ -54,6 +54,11 @@ skipped, how grounding and reconciliation work, and honest limits.
   examples, response/error contracts, logs, tests and troubleshooting.
   43 tests pass locally; live local LLM run verified mornings 28–30 with
   `proseMode: llm` and corrected thread/state output.
+- Commit 5.2: `HOW-TO-RUN.md` clarified that `/api/sample` returns `mornings`
+  (plural array for the UI) while `POST /handover` requires `morningDate`
+  (singular string), documented the resulting 400 error, and replaced the
+  PowerShell curl example with a quote-safe file-based/`Invoke-RestMethod`
+  approach.
 
 ## Prose extraction and grounding details (Commit 2)
 
