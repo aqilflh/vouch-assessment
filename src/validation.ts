@@ -3,31 +3,31 @@ import { isValidDateString, parseTimezoneOffset, parseTimestamp } from './time.j
 import type { FrontDeskEvent, HandoverRequest } from './types.js';
 
 const eventSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().min(1).max(200),
   timestamp: z
     .string()
     .min(1)
     .refine((value) => parseTimestamp(value) !== null, {
       message: 'timestamp must be a valid ISO-8601 timestamp with timezone',
     }),
-  type: z.string().min(1),
-  room: z.string().nullable().optional().default(null),
-  guest: z.string().nullable().optional().default(null),
-  description: z.string().min(1),
-  status: z.string().min(1),
+  type: z.string().min(1).max(100),
+  room: z.string().max(50).nullable().optional().default(null),
+  guest: z.string().max(300).nullable().optional().default(null),
+  description: z.string().min(1).max(5000),
+  status: z.string().min(1).max(100),
 });
 
 const requestSchema = z.object({
   hotel: z.object({
-    id: z.string().min(1),
-    name: z.string().min(1),
+    id: z.string().min(1).max(200),
+    name: z.string().min(1).max(300),
     timezone: z.string().refine((value) => parseTimezoneOffset(value) !== null, {
       message: 'timezone must be a UTC offset such as +08:00',
     }),
     rooms: z.number().optional(),
   }),
-  events: z.array(eventSchema),
-  proseText: z.string(),
+  events: z.array(eventSchema).max(500),
+  proseText: z.string().max(50000),
   morningDate: z
     .string()
     .refine((value) => isValidDateString(value), {

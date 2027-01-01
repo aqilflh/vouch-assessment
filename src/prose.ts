@@ -588,6 +588,23 @@ function buildUserPrompt(
 }
 
 const llmCache = new Map<string, Record<string, unknown>[]>();
+const llmCallTimestamps: number[] = [];
+
+function enforceLlmCallBudget(): void {
+  const raw = Number(process.env.LLM_MAX_CALLS_PER_HOUR ?? 120);
+  const limit = Number.isFinite(raw) && raw > 0 ? raw : 120;
+  const now = Date.now();
+  while (
+    llmCallTimestamps.length > 0 &&
+    now - llmCallTimestamps[0] > 3_600_000
+  ) {
+    llmCallTimestamps.shift();
+  }
+  if (llmCallTimestamps.length >= limit) {
+    throw new Error('LLM hourly call budget reached');
+  }
+  llmCallTimestamps.push(now);
+}
 
 // Bump this whenever the extraction prompt or validation contract changes so
 // stale model outputs are never reused.
@@ -637,6 +654,7 @@ async function callLlm(
   const key = cacheKey(section, sectionEvents, hotel, config);
   const cached = llmCache.get(key);
   if (cached) return cached;
+  enforceLlmCallBudget();
 
   const endpoint = config.baseUrl.endsWith('/chat/completions')
     ? config.baseUrl
@@ -653,6 +671,7 @@ async function callLlm(
       body: JSON.stringify({
         model: config.model,
         temperature: 0,
+        max_tokens: 4096,
         messages: [
           { role: 'system', content: buildSystemPrompt() },
           { role: 'user', content: buildUserPrompt(section, sectionEvents, hotel) },

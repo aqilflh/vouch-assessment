@@ -166,6 +166,7 @@ describe('API — negative cases', () => {
       { ...validBody(), morningDate: '30-05-2026' },
       { ...validBody(), events: 'nope' },
       { ...validBody(), proseText: 123 },
+      { ...validBody(), proseText: 'x'.repeat(50001) },
       { ...validBody(), hotel: { id: 'x', name: 'X', timezone: 'UTC+8' } },
       {
         ...validBody(),

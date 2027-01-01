@@ -79,6 +79,7 @@ The server reads these environment variables:
 | `LLM_API_KEY` | yes | Bearer token |
 | `LLM_MODEL` | yes | Model name |
 | `LLM_TIMEOUT_MS` | no | Request timeout in ms (default 15000, clamped 1000–60000) |
+| `LLM_MAX_CALLS_PER_HOUR` | no | In-process sliding-window cap on actual LLM calls per hour (default 120); cap hits fall back to conservative extraction with a warning |
 
 Put credentials in an **untracked** env file (for example in your temp
 directory) and pass it with Node's `--env-file`, or export them in your shell.

@@ -122,6 +122,13 @@ skipped, how grounding and reconciliation work, and honest limits.
   `POST /handover` morning 29 → `proseMode: llm`, 12 items, counts 1/9/2;
   morning 30 → `proseMode: llm`, 17 items, counts 3/9/5; every ref grounded.
   `README.md` added and `HOW-TO-RUN.md` updated with live URL + curl.
+- Commit 6.1 (security/cost hardening): LLM output capped with
+  `max_tokens: 4096`; in-process sliding-hour call budget
+  `LLM_MAX_CALLS_PER_HOUR` (default 120, cache hits free) falling back safely
+  with a warning when exhausted; request validation caps events (500),
+  proseText (50k chars), event description (5k), ids/names/types; body limit
+  1MB. Public endpoint remains keyless to satisfy the brief's curl/test flow;
+  auth/rate-limit at edge is documented as an operational next step.
 
 ## Prose extraction and grounding details (Commit 2)
 
