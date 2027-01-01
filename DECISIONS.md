@@ -35,6 +35,16 @@ skipped, how grounding and reconciliation work, and honest limits.
   log fields and no-secret logging, malformed JSON, invalid dates/timestamps/
   types, missing body, 500 failure shape, 503 sample unavailable, and 404.
   37 tests pass locally.
+- Commit 5: React + Vite browser view (`web/`) served by the Fastify backend:
+  morning selector populated from `/api/sample`, action-first groups
+  (Act now / Pending / FYI), state/flag badges, warnings panel, per-item
+  expandable evidence panel showing verbatim source text as React text nodes,
+  loading state, error state with Retry for both feed load and handover
+  generation, and an explicit empty state. Positive/negative UI tests (5)
+  cover default morning + payload, morning switch, loading, safe rendering of
+  HTML/script source text (no DOM injection), retry after handover 500, retry
+  after feed 503, and empty-with-warning state; 42 tests pass locally and both
+  server + web production builds succeed.
 
 ## Prose extraction and grounding details (Commit 2)
 
@@ -192,6 +202,29 @@ Concrete rules implemented in Commit 3:
   Request bodies and secrets/API keys are not logged.
 - Static assets are served from `public/` when a built browser view exists; the
   API does not depend on the UI being built.
+
+## Browser view (Commit 5)
+
+- Inputs in the UI: the manager selects the handover morning from a dropdown
+  populated by `GET /api/sample`; the UI then sends the sample feed
+  (`hotel`, `events`, `proseText`, `morningDate`) to the same `POST /handover`
+  endpoint used by `curl`. The UI can expand per-item evidence and retry a
+  failed request. It does not accept arbitrary file uploads; arbitrary data is
+  submitted through the JSON API (which is what unseen-input tests use).
+- Output in the UI: warnings panel, action-first groups with counts and state
+  badges, flag badges, item text, and an evidence panel listing each ref ID
+  with its original event description or verbatim prose excerpt.
+- Safety: all source and item text is rendered via React text nodes (no
+  `dangerouslySetInnerHTML`); an explicit test feeds `<img onerror>` and
+  `<script>` text and verifies no DOM elements are created and the text is
+  displayed literally.
+- Failure/loading states: separate loading and error panels for feed loading
+  and handover generation; each error has a Retry button that repeats the
+  failed request. Empty results show warnings + "No handover items" and advise
+  checking warnings rather than claiming the hotel is clear.
+- Frontend tests use Vitest + jsdom + Testing Library; production build
+  (`npm run build`) type-checks both server and web and emits static assets to
+  `public/`.
 
 ## Known limits / unfinished work
 
